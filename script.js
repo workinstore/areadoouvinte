@@ -258,6 +258,7 @@ function irParaTela(tela) {
 
 // Login agora abre por cima da vitrine (a loja é pública)
 let checkoutPendenteAposLogin = false;
+let compraDiretaPendenteId = null; // "Comprar agora" aguardando login
 function abrirLogin(motivo) {
     const txt = document.getElementById('texto-motivo-login');
     if (txt) txt.innerText = motivo || "Entre ou crie sua conta para continuar.";
@@ -270,7 +271,7 @@ function fecharLogin() {
 const btnAbrirLogin = document.getElementById('btn-abrir-login');
 if (btnAbrirLogin) btnAbrirLogin.addEventListener('click', () => abrirLogin("Entre na sua conta para ver suas atualizações e finalizar compras."));
 const btnFecharAuth = document.getElementById('btn-fechar-auth');
-if (btnFecharAuth) btnFecharAuth.addEventListener('click', () => { checkoutPendenteAposLogin = false; fecharLogin(); });
+if (btnFecharAuth) btnFecharAuth.addEventListener('click', () => { checkoutPendenteAposLogin = false; compraDiretaPendenteId = null; fecharLogin(); });
 
 function fecharTodosModais() {
     document.querySelectorAll('.modal-form').forEach(m => m.classList.remove('active'));
@@ -430,7 +431,12 @@ auth.onAuthStateChanged(user => {
                     ouvirMensagensDoUsuario(user.uid);
                     ouvirNovidadesCliente(user.uid);
                 }
-                if (checkoutPendenteAposLogin) {
+                if (compraDiretaPendenteId) {
+                    const idDireto = compraDiretaPendenteId;
+                    compraDiretaPendenteId = null;
+                    checkoutPendenteAposLogin = false;
+                    setTimeout(() => comprarAgora(idDireto), 400);
+                } else if (checkoutPendenteAposLogin) {
                     checkoutPendenteAposLogin = false;
                     setTimeout(() => { if (carrinhoIdsValidos().length) abrirCheckoutCarrinho(); }, 400);
                 }
@@ -547,9 +553,13 @@ function renderizarVitrine() {
             <div class="card-capa"><img src="${escapar(card.capa_url)}" alt="${escapar(card.titulo)}" loading="lazy"><span class="card-preco">${escapar(precoExibicao)}</span></div>
             <div class="card-corpo">
                 <h4>${escapar(card.titulo)}</h4>
-                <button type="button" class="btn-add-carrinho">+ Carrinho</button>
+                <div class="card-acoes-vitrine">
+                    <button type="button" class="btn-comprar-agora">⚡ Comprar agora</button>
+                    <button type="button" class="btn-add-carrinho">+ Carrinho</button>
+                </div>
             </div>`;
         el.querySelector('.btn-add-carrinho').addEventListener('click', (e) => { e.stopPropagation(); adicionarAoCarrinho(cardId); });
+        el.querySelector('.btn-comprar-agora').addEventListener('click', (e) => { e.stopPropagation(); comprarAgora(cardId); });
         el.addEventListener('click', () => abrirModalJogo(card, true, cardId));
         containerVitrine.appendChild(el);
     });
@@ -660,8 +670,20 @@ document.getElementById('btn-finalizar-compra')?.addEventListener('click', () =>
 });
 
 // Decide entre Pix automático (total somado) e Pix manual com comprovante
-function abrirCheckoutCarrinho() {
-    const ids = carrinhoIdsValidos();
+// Compra rápida de um único item, sem passar pelo carrinho
+function comprarAgora(cardId) {
+    if (!cacheCardsVitrine[cardId]) return;
+    if (idsIndisponiveisParaCompra().has(cardId)) return alert("⚠️ Você já possui ou já pediu esta atualização.");
+    if (!usuarioLogadoUid) {
+        compraDiretaPendenteId = cardId;
+        abrirLogin("Para comprar, entre ou crie sua conta.");
+        return;
+    }
+    abrirCheckoutCarrinho([cardId]);
+}
+
+function abrirCheckoutCarrinho(idsEscolhidos) {
+    const ids = Array.isArray(idsEscolhidos) ? idsEscolhidos.filter(id => cacheCardsVitrine[id]) : carrinhoIdsValidos();
     if (!ids.length) return;
     fecharCarrinho();
     const cards = ids.map(id => cacheCardsVitrine[id]);
@@ -766,9 +788,9 @@ function executarMetodoCopiaAntigo(texto, botao, textoOrig) {
 function abrirModalJogo(card, modoLojaVenda = false, cardId = "") {
     const imgCapa = document.getElementById('modal-jogo-capa');
     if (!imgCapa) return;
-    imgCapa.src = card.capa_url;
-    document.getElementById('modal-jogo-titulo').innerText = card.titulo;
-    document.getElementById('modal-jogo-descricao').innerText = card.descricao;
+    imgCapa.src = card.capa_url || "";
+    document.getElementById('modal-jogo-titulo').innerText = card.titulo || "";
+    document.getElementById('modal-jogo-descricao').innerText = card.descricao || "";
     imgCapa.addEventListener('dragstart', (e) => e.preventDefault());
 
     const containerSenha = document.getElementById('container-senha-protegida-modal');
@@ -787,6 +809,8 @@ function abrirModalJogo(card, modoLojaVenda = false, cardId = "") {
     if (containerSenha) containerSenha.style.display = "none";
     if (containerDownloads) containerDownloads.style.display = "none";
     if (btnAdquirirLoja) btnAdquirirLoja.style.display = "none";
+    const btnComprarAgoraModal = document.getElementById('btn-comprar-agora-vitrine');
+    if (btnComprarAgoraModal) btnComprarAgoraModal.style.display = "none";
     if (blocoPixPreview) blocoPixPreview.style.display = "none";
 
     const precoFinalCard = card.preco || "R$ 10,00";
@@ -800,10 +824,15 @@ function abrirModalJogo(card, modoLojaVenda = false, cardId = "") {
                 adicionarAoCarrinho(cardId);
             };
         }
+        if (btnComprarAgoraModal) {
+            btnComprarAgoraModal.style.display = "block";
+            btnComprarAgoraModal.onclick = () => { fecharModalJogo(); comprarAgora(cardId); };
+        }
     } else {
         if (containerDownloads) containerDownloads.style.display = "flex";
-        if (card.senha_patch && card.senha_patch.trim() !== "") {
-            if (textoSenhaReal) textoSenhaReal.innerText = card.senha_patch.trim();
+        const senhaPatch = card.senha_patch == null ? "" : String(card.senha_patch).trim();
+        if (senhaPatch !== "") {
+            if (textoSenhaReal) textoSenhaReal.innerText = senhaPatch;
             if (containerSenha) containerSenha.style.display = "block";
             if (btnRevelarSenha && areaTextoSenha) {
                 btnRevelarSenha.onclick = () => { btnRevelarSenha.style.display = "none"; areaTextoSenha.style.display = "block"; };
@@ -815,11 +844,14 @@ function abrirModalJogo(card, modoLojaVenda = false, cardId = "") {
         if (containerDownloads) {
             containerDownloads.innerHTML = "";
             const listaBotoes = Array.isArray(card.botoes) ? card.botoes : Object.values(card.botoes || {});
+            if (!listaBotoes.some(b => b && b.url) && !senhaPatch) {
+                containerDownloads.innerHTML = `<p class="vazio-lista">⏳ O conteúdo desta atualização está sendo liberado. Feche e abra o card novamente em alguns segundos.</p>`;
+            }
             if (listaBotoes.length) {
                 listaBotoes.filter(b => b && b.url).forEach(btn => {
                     const buttonElement = document.createElement('button');
                     buttonElement.className = 'btn-download-dinamico';
-                    buttonElement.innerText = btn.texto;
+                    buttonElement.innerText = btn.texto || "⬇️ Download";
                     buttonElement.style.width = "100%";
                     buttonElement.style.cursor = "pointer";
                     buttonElement.addEventListener('dragstart', (e) => e.preventDefault());
@@ -950,7 +982,7 @@ async function lerConteudoProtegido(cardId) {
         try { return (await database.ref(`cards_conteudo/${cardId}`).once('value')).val() || {}; }
         catch (e) {
             console.warn('Conteúdo protegido ainda indisponível', e && e.message);
-            await new Promise(r => setTimeout(r, 1500));
+            await new Promise(r => setTimeout(r, 1000));
         }
     }
     return null;
@@ -971,12 +1003,24 @@ function renderizarBibliotecaCliente(liberados) {
         cardElement.innerHTML = `<div class="card-capa"><img src="${escapar(base.capa_url)}" alt="${escapar(base.titulo)}" loading="lazy"><span class="card-selo-liberado">✔ Liberada</span></div><div class="card-corpo"><h4>${escapar(base.titulo)}</h4></div>`;
         cardElement.addEventListener('contextmenu', (e) => { e.preventDefault(); return false; });
         cardElement.addEventListener('click', async () => {
-            const conteudo = await lerConteudoProtegido(cardId);
-            if (!conteudo) {
-                alert("⏳ Sua compra foi confirmada e o conteúdo está sendo liberado. Tente abrir o card de novo em alguns segundos.");
-                return;
+            if (cardElement.dataset.abrindo === "1") return;
+            cardElement.dataset.abrindo = "1";
+            try {
+                // Abre na hora com os dados públicos; senha e downloads entram assim que carregarem
+                abrirModalJogo(Object.assign({}, base, { botoes: [], senha_patch: "" }), false);
+                const conteudo = await lerConteudoProtegido(cardId);
+                if (!modalDetailsContainerGamer || !modalDetailsContainerGamer.classList.contains('active')) return;
+                if (!conteudo) {
+                    alert("⏳ Sua compra foi confirmada e o conteúdo está sendo liberado. Tente abrir o card de novo em alguns segundos.");
+                    return;
+                }
+                abrirModalJogo(Object.assign({}, base, conteudo), false);
+            } catch (e) {
+                console.error('Falha ao abrir card da biblioteca', e);
+                alert("❌ Não foi possível abrir esta atualização. Tente novamente.");
+            } finally {
+                cardElement.dataset.abrindo = "";
             }
-            abrirModalJogo(Object.assign({}, base, conteudo), false);
         });
         gridCardsCliente.appendChild(cardElement);
     });

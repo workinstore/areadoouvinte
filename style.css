@@ -1799,3 +1799,14 @@ input, textarea, select { color: var(--texto); }
 @media (max-width: 700px) {
     #area-menu-dinamico.nav-dinamica-container { margin: 14px 0 16px; padding: 8px 10px; }
 }
+
+/* Comprar agora (compra rápida de um item) */
+.card-acoes-vitrine { display: flex; gap: 8px; }
+.card-acoes-vitrine > button { flex: 1; min-width: 0; }
+.btn-comprar-agora {
+    padding: 8px 10px; border-radius: 999px; border: 1px solid var(--ciano, #00a3c4);
+    background: var(--ciano, #00a3c4); color: #ffffff; font-weight: 700; font-size: 0.82rem; cursor: pointer;
+    transition: filter 0.2s;
+}
+.btn-comprar-agora:hover { filter: brightness(0.92); }
+@media (max-width: 420px) { .card-acoes-vitrine { flex-direction: column; } }
