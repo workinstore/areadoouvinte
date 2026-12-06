@@ -13,7 +13,7 @@ const CONFIG_OUVINTE = Object.freeze({
   storageBucket: "area-do-ouvinte.firebasestorage.app",
   messagingSenderId: "818320839282",
   appId: "1:818320839282:web:09041d3ae3d1b574a8a8eb"
-};
+    },
 
     // Dados públicos opcionais do pagamento MANUAL. Pix automático usa somente o Worker.
     pix: {

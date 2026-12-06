@@ -1,7 +1,7 @@
 {
   "rules": {
-    ".read": "auth != null && auth.token.email_verified == true && auth.token.email == 'PREENCHA_EMAIL_ADMIN'",
-    ".write": "auth != null && auth.token.email_verified == true && auth.token.email == 'PREENCHA_EMAIL_ADMIN'",
+    ".read": "auth != null && auth.token.email_verified == true && auth.token.email == 'admin@admin.com'",
+    ".write": "auth != null && auth.token.email_verified == true && auth.token.email == 'admin@admin.com'",
     "catalogo_publico": {
       ".read": true,
       ".write": false
@@ -40,7 +40,7 @@
           ".validate": "newData.isString() && newData.val().length <= 2000000"
         },
         "email": {
-          ".validate": "newData.isString() && (newData.val() == auth.token.email || (auth.token.email_verified == true && auth.token.email == 'PREENCHA_EMAIL_ADMIN'))"
+          ".validate": "newData.isString() && (newData.val() == auth.token.email || (auth.token.email_verified == true && auth.token.email == 'admin@admin.com'))"
         },
         "status_cadastro": {
           ".write": "auth != null && auth.uid == $uid && newData.val() == 'solicitou_exclusao'",

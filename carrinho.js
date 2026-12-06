@@ -96,7 +96,7 @@ async function chamarWorker(caminho, dados) {
     const resposta = await fetch(CONFIG_OUVINTE.workerUrl.replace(/\/$/, '') + caminho, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, body: JSON.stringify(dados)
     });
-    const resultado = await resposta.json();
+    const resultado = await resposta.json().catch(() => ({}));
     if (!resposta.ok) throw new Error(resultado.mensagem || 'Não foi possível concluir. Confira a configuração do Worker.');
     return resultado;
 }

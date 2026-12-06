@@ -123,7 +123,8 @@ const auth = firebaseConfigurado && typeof firebase !== "undefined" ? firebase.a
     signOut: erroConfiguracao
 };
 const database = firebaseConfigurado && typeof firebase !== "undefined" ? firebase.database() : null;
-const EMAIL_ADMIN = CONFIG_OUVINTE.adminEmail;
+const EMAIL_ADMIN = String(CONFIG_OUVINTE.adminEmail || "").trim().toLowerCase();
+function ehEmailAdmin(email) { return !!EMAIL_ADMIN && String(email || "").trim().toLowerCase() === EMAIL_ADMIN; }
 
 // Elementos HTML
 const viewAuth = document.getElementById('view-auth');
@@ -160,9 +161,9 @@ let buscaUsuariosAdmin = "";
 
 // Referências ativas (para desligar no logout e evitar dados remanescentes)
 const referenciasAtivas = [];
-function escutar(caminho, evento, callback) {
+function escutar(caminho, evento, callback, onError) {
     const ref = database.ref(caminho);
-    ref.on(evento, callback);
+    ref.on(evento, callback, onError);
     referenciasAtivas.push(ref);
     return ref;
 }
@@ -213,7 +214,11 @@ if (perfWhatsApp) perfWhatsApp.addEventListener('input', (e) => aplicarMascaraWh
 
 const loginShadowPass = document.getElementById('login-shadow-pass');
 const loginSenhaReal = document.getElementById('login-senha');
-if (loginShadowPass && loginSenhaReal) loginShadowPass.addEventListener('input', () => { loginSenhaReal.value = loginShadowPass.value; });
+if (loginShadowPass && loginSenhaReal) {
+    const sincronizarSenhaLogin = () => { loginSenhaReal.value = loginShadowPass.value; };
+    loginShadowPass.addEventListener('input', sincronizarSenhaLogin);
+    loginShadowPass.addEventListener('change', sincronizarSenhaLogin);
+}
 
 function validarProvedorEmail(email) {
     const emailLimpo = email.trim().toLowerCase();
@@ -328,14 +333,36 @@ auth.onAuthStateChanged(user => {
     if (user) {
         iniciarVitrinePublica();
         usuarioLogadoUid = user.uid;
-        if (user.email === EMAIL_ADMIN) {
+        if (ehEmailAdmin(user.email)) {
             atualizarCabecalhoOuvinte();
             irParaTela(viewAdmin);
             iniciarAmbienteAdmin();
         } else {
+            let tentandoCriarPerfilInicial = false;
             escutar('usuarios/' + user.uid, 'value', snapshot => {
                 const dados = snapshot.val();
-                if (!dados) return;
+                if (!dados) {
+                    if (!tentandoCriarPerfilInicial) {
+                        tentandoCriarPerfilInicial = true;
+                        const emailUsuario = String(user.email || '').toLowerCase();
+                        const nomePadrao = (user.displayName || emailUsuario.split('@')[0] || 'Ouvinte').trim();
+                        database.ref('usuarios/' + user.uid).set({
+                            nome: nomePadrao,
+                            sobrenome: ' ',
+                            email: emailUsuario,
+                            whatsapp: '',
+                            status_cadastro: 'cliente_cadastrado',
+                            data_cadastro: Date.now(),
+                            avatar_base64: ''
+                        }).catch(() => {
+                            dadosClienteAtual = { nome: nomePadrao, sobrenome: '', email: emailUsuario, status_cadastro: 'cliente_cadastrado' };
+                            irParaTela(viewCliente);
+                            atualizarCabecalhoOuvinte();
+                            sincronizarCarrinhoComUsuario();
+                        });
+                    }
+                    return;
+                }
                 dadosClienteAtual = dados;
 
                 if (dados.status_cadastro === "solicitou_exclusao") {
@@ -1272,7 +1299,7 @@ function calcularMetricas() {
 
     Object.keys(usuarios).forEach(uid => {
         const u = usuarios[uid];
-        if (!u || u.email === EMAIL_ADMIN) return;
+        if (!u || ehEmailAdmin(u.email)) return;
         totalUsuarios++;
         if (u.status_cadastro === "pago") totalPagos++;
         if (u.pedidos) pedidosPendentes += Object.keys(u.pedidos).length;
@@ -1339,7 +1366,7 @@ function renderizarRelatorios() {
 
     const usuarios = cacheUsuariosAdmin || {};
     const listaUsuarios = Object.keys(usuarios)
-        .filter(uid => usuarios[uid] && usuarios[uid].email !== EMAIL_ADMIN)
+        .filter(uid => usuarios[uid] && !ehEmailAdmin(usuarios[uid].email))
         .sort((a, b) => (usuarios[b].data_cadastro || 0) - (usuarios[a].data_cadastro || 0))
         .slice(0, 20);
     document.getElementById('tabela-novos-usuarios').innerHTML = listaUsuarios.length ? `
@@ -1360,7 +1387,7 @@ if (btnExportarRelatorio) {
         const linhas = [["Ouvinte", "Email", "WhatsApp", "Status", "Cadastro", "Atualizações", "Valor total"]];
         Object.keys(usuarios).forEach(uid => {
             const u = usuarios[uid];
-            if (!u || u.email === EMAIL_ADMIN) return;
+            if (!u || ehEmailAdmin(u.email)) return;
             const atualizações = Object.keys(u.jogos_liberados || {});
             const total = atualizações.reduce((soma, id) => soma + precoParaNumero(cards[id] && cards[id].preco), 0);
             const nomesJogos = atualizações.map(id => (cards[id] ? cards[id].titulo : id)).join(" | ");
@@ -1386,7 +1413,7 @@ function renderizarConferenciaPagamentos() {
 
     Object.keys(usuarios).forEach(uid => {
         const u = usuarios[uid];
-        if (!u || u.email === EMAIL_ADMIN || !u.pedidos) return;
+        if (!u || ehEmailAdmin(u.email) || !u.pedidos) return;
         Object.keys(u.pedidos).forEach(pedidoId => {
             const pedido = u.pedidos[pedidoId];
             const card = cards[pedido.id_card_comprado];
@@ -1512,7 +1539,7 @@ function inicializarPainelAdmin() {
             let contagemFiltrados = 0;
 
             Object.keys(users).forEach(uid => {
-                if (users[uid].email === EMAIL_ADMIN) return;
+                if (ehEmailAdmin(users[uid].email)) return;
 
                 if (buscaUsuariosAdmin) {
                     const alvoBusca = `${users[uid].nome || ""} ${users[uid].sobrenome || ""} ${users[uid].email || ""} ${users[uid].whatsapp || ""}`.toLowerCase();
@@ -1703,7 +1730,7 @@ if (btnResetGeral) {
             if (usuarios) {
                 const loteMudancas = {};
                 Object.keys(usuarios).forEach(uid => {
-                    if (usuarios[uid].email !== EMAIL_ADMIN && usuarios[uid].status_cadastro === "pago") {
+                    if (!ehEmailAdmin(usuarios[uid].email) && usuarios[uid].status_cadastro === "pago") {
                         loteMudancas[`usuarios/${uid}/status_cadastro`] = "cliente_cadastrado";
                         loteMudancas[`usuarios/${uid}/pedidos`] = null;
                     }
@@ -1807,7 +1834,7 @@ async function removerSugestao(id) {
 // ==========================================================================
 async function enviarMensagemInterna(uidDestino, emailDestino, assunto, corpo) {
     const remetenteUid = usuarioLogadoUid || "admin";
-    const remetenteNome = (auth.currentUser && auth.currentUser.email === EMAIL_ADMIN)
+    const remetenteNome = (auth.currentUser && ehEmailAdmin(auth.currentUser.email))
         ? "Administração do Hub"
         : `${dadosClienteAtual.nome || ""} ${dadosClienteAtual.sobrenome || ""}`.trim();
     const remetenteEmail = (auth.currentUser && auth.currentUser.email) || "";
@@ -2065,7 +2092,7 @@ async function popularSelectDestinatarios(selectId, incluirAdmin = true) {
         Object.keys(usuarios).forEach(uid => {
             const u = usuarios[uid];
             if (!u || uid === usuarioLogadoUid) return;
-            if (u.email === EMAIL_ADMIN) {
+            if (ehEmailAdmin(u.email)) {
                 if (incluirAdmin) opcoes.unshift(`<option value="${uid}">🛡️ Administração do Hub</option>`);
                 return;
             }
@@ -2185,7 +2212,7 @@ if (formLoginElement) {
     formLoginElement.addEventListener('submit', async function (e) {
         e.preventDefault();
         const email = document.getElementById('login-email').value.trim();
-        const senha = document.getElementById('login-senha').value;
+        const senha = (document.getElementById('login-shadow-pass')?.value || document.getElementById('login-senha')?.value || '');
         const btnLogar = document.getElementById('btn-logar');
         if (!email || !senha) { alert("Preencha todos os campos."); return; }
         definirCarregandoBotao(btnLogar, true);
@@ -2242,7 +2269,7 @@ if (formCadastroAuth) {
         const nome = document.getElementById('cad-nome').value.trim();
         const sobrenome = document.getElementById('cad-sobrenome').value.trim();
         const whatsapp = document.getElementById('cad-whatsapp').value.trim();
-        const email = document.getElementById('cad-email').value.trim();
+        const email = document.getElementById('cad-email').value.trim().toLowerCase();
         const senha = document.getElementById('cad-senha').value;
         const btnCadastrar = formCadastroAuth.querySelector('button[type="submit"]');
 
@@ -2256,13 +2283,12 @@ if (formCadastroAuth) {
         try {
             const credencial = await auth.createUserWithEmailAndPassword(email, senha);
             const uid = credencial.user.uid;
+            const emailNormalizado = (credencial.user.email || email).toLowerCase();
             await database.ref(`usuarios/${uid}`).set({
-                nome, sobrenome, email, whatsapp,
+                nome, sobrenome, email: emailNormalizado, whatsapp,
                 status_cadastro: "cliente_cadastrado",
                 data_cadastro: Date.now(),
-                avatar_base64: "",
-                jogos_liberados: {},
-                pedidos: {}
+                avatar_base64: ""
             });
             await registrarEventoTemporada('cadastro', {
                 uid: uid,
@@ -2484,7 +2510,7 @@ function idTemporadaSeguinte(id) {
 
 // Grava qualquer acontecimento no histórico da temporada corrente
 async function registrarEventoTemporada(tipo, dados) {
-    if (auth.currentUser && auth.currentUser.email !== EMAIL_ADMIN) {
+    if (auth.currentUser && !ehEmailAdmin(auth.currentUser.email)) {
         try { await chamarWorker("/eventos/registrar", { tipo, dados }); } catch(e) { console.warn("Registro de evento indisponível."); }
         return;
     }
@@ -2702,7 +2728,7 @@ async function encerrarTemporadaMensal(idEscolhido) {
         const usuarios = snapshot.val() || {};
         const lote = {};
         Object.keys(usuarios).forEach(uid => {
-            if (usuarios[uid].email !== EMAIL_ADMIN && usuarios[uid].status_cadastro === "pago") {
+            if (!ehEmailAdmin(usuarios[uid].email) && usuarios[uid].status_cadastro === "pago") {
                 lote[`usuarios/${uid}/status_cadastro`] = "cliente_cadastrado";
                 lote[`usuarios/${uid}/pedidos`] = null;
             }
@@ -2967,7 +2993,7 @@ function fecharNovidade() {
 function renderizarNovidadeAberta(id) {
     const n = cacheNovidades[id];
     if (!n) return;
-    const ehAdmin = auth.currentUser && auth.currentUser.email === EMAIL_ADMIN;
+    const ehAdmin = !!(auth.currentUser && ehEmailAdmin(auth.currentUser.email));
     document.getElementById('novidade-detalhe-titulo').innerText = n.titulo || "Novidade";
     document.getElementById('novidade-detalhe-data').innerText = `Publicada em ${formatarData(n.publicado_em)}${n.atualizado_em ? ` · atualizada em ${formatarData(n.atualizado_em)}` : ''}`;
     document.getElementById('novidade-detalhe-descricao').innerHTML = escapar(n.descricao || "").replace(/\n/g, "<br>");
@@ -3098,7 +3124,7 @@ if (btnExportarTemporada) btnExportarTemporada.addEventListener('click', exporta
     const aplicar = () => body.classList.toggle('modo-protegido', !ehAdmin);
     aplicar();
     try {
-        auth.onAuthStateChanged(u => { ehAdmin = !!(u && u.email === EMAIL_ADMIN); aplicar(); });
+        auth.onAuthStateChanged(u => { ehAdmin = !!(u && ehEmailAdmin(u.email)); aplicar(); });
     } catch (e) { /* ignore */ }
 
     const campoEditavel = el => !!(el && el.closest && el.closest('input, textarea, select, [contenteditable="true"]'));
