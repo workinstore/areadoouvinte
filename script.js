@@ -113,13 +113,13 @@
 // >>> TROQUE pelos dados do NOVO projeto Firebase
 //     (Console Firebase > Configurações do projeto > Seus apps > Configuração do SDK)
 const firebaseConfig = {
-    apiKey: "COLE_AQUI_SUA_API_KEY",
-    authDomain: "SEU-PROJETO.firebaseapp.com",
-    databaseURL: "https://SEU-PROJETO-default-rtdb.firebaseio.com/",
-    projectId: "SEU-PROJETO",
-    storageBucket: "SEU-PROJETO.firebasestorage.app",
-    messagingSenderId: "000000000000",
-    appId: "1:000000000000:web:0000000000000000000000"
+  apiKey: "AIzaSyCeAHlot1fv_DOl2VtlOVQyez5rjdfkymQ",
+  authDomain: "area-do-ouvinte.firebaseapp.com",
+  databaseURL: "https://area-do-ouvinte-default-rtdb.firebaseio.com",
+  projectId: "area-do-ouvinte",
+  storageBucket: "area-do-ouvinte.firebasestorage.app",
+  messagingSenderId: "818320839282",
+  appId: "1:818320839282:web:09041d3ae3d1b574a8a8eb"
 };
 
 firebase.initializeApp(firebaseConfig);
@@ -129,11 +129,11 @@ const database = firebase.database();
 // >>> TROQUE pelo e-mail da conta administradora.
 //     Importante: o UID dessa conta também precisa existir em /admins/<UID> = true
 //     no Realtime Database (as regras de segurança usam esse nó).
-const EMAIL_ADMIN = "admin@seudominio.com";
+const EMAIL_ADMIN = "admin@workinstore.org";
 // >>> TROQUE pela sua chave Pix geral (usada no pagamento manual quando o item não tem chave própria)
-const PIX_CHAVE_PADRAO = "SUA_CHAVE_PIX";
+const PIX_CHAVE_PADRAO = "60393806324";
 // >>> TROQUE pelo WhatsApp de suporte (DDI + DDD + número, só dígitos)
-const WHATSAPP_SUPORTE = "5500000000000";
+const WHATSAPP_SUPORTE = "5588988470190";
 
 // Elementos HTML
 const viewAuth = document.getElementById('view-auth');
