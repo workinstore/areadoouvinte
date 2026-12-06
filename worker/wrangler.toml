@@ -1,0 +1,20 @@
+name = "areadoouvinte-pix"
+main = "pix-worker.js"
+compatibility_date = "2024-11-01"
+routes = [
+  { pattern = "areadoouvinte.workinstore.org/api/*", zone_name = "workinstore.org" }
+]
+[vars]
+ALLOWED_ORIGIN = "https://areadoouvinte.workinstore.org"
+FIREBASE_DB_URL = "PREENCHA_URL_DO_NOVO_REALTIME_DATABASE"
+FIREBASE_WEB_API_KEY = "PREENCHA_CHAVE_PUBLICA_WEB_DO_NOVO_FIREBASE"
+ADMIN_EMAIL = "PREENCHA_EMAIL_ADMIN"
+PIX_CHAVE = ""
+PIX_NOME_RECEBEDOR = ""
+PIX_CIDADE = ""
+PIX_IDENTIFICADOR = "OUVINTE"
+PIX_VALIDADE_MINUTOS = "30"
+# Nunca colocar segredos aqui. Use:
+# wrangler secret put FIREBASE_DB_SECRET
+# wrangler secret put WEBHOOK_TOKEN
+# wrangler secret put ADMIN_TOKEN
