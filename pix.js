@@ -114,7 +114,7 @@ let pixListenerAtivo = null;
 // e depois confirma com a leitura atual da conta (jogos_liberados gravado pelo Worker).
 function liberarCardsPagosNaTela(ids) {
     const liberados = Object.assign({}, (dadosClienteAtual && dadosClienteAtual.jogos_liberados) || {});
-    ids.forEach(id => { liberados[id] = true; });
+    ids.forEach(id => { liberados[id] = true; if (typeof liberacoesConfirmadasNaTela !== "undefined") liberacoesConfirmadasNaTela.add(id); });
     dadosClienteAtual.jogos_liberados = liberados;
     if (typeof limparItensDoCarrinho === "function") limparItensDoCarrinho(ids);
     if (typeof povoarVitrineDeVendasCliente === "function") povoarVitrineDeVendasCliente(liberados);

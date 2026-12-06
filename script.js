@@ -395,7 +395,7 @@ auth.onAuthStateChanged(user => {
         } else {
             escutar('usuarios/' + user.uid, 'value', snapshot => {
                 const dados = snapshot.val();
-                if (!dados) return;
+                if (!dados) { criarPerfilSeFaltar(user); return; }
                 dadosClienteAtual = dados;
                 database.ref(`diretorio/${user.uid}`).set({ nome: dados.nome || "", sobrenome: dados.sobrenome || "" }).catch(() => {});
 
@@ -440,6 +440,33 @@ auth.onAuthStateChanged(user => {
         restaurarTelaLoginDoZero();
     }
 });
+
+// Contas criadas pelo admin no painel do Firebase (ou cadastro que falhou no meio) não têm
+// registro em usuarios/<uid>: cria o perfil básico para o ouvinte aparecer em "Cadastrados" e nos e-mails.
+let cadastroEmAndamento = false;
+let perfilAutoCriado = false;
+function criarPerfilSeFaltar(user) {
+    if (cadastroEmAndamento || perfilAutoCriado) return;
+    setTimeout(async () => {
+        if (cadastroEmAndamento || perfilAutoCriado || usuarioLogadoUid !== user.uid) return;
+        try {
+            const atual = await database.ref(`usuarios/${user.uid}`).once('value');
+            if (atual.exists()) return;
+            perfilAutoCriado = true;
+            const email = (user.email || "").toLowerCase();
+            const partes = (user.displayName || email.split("@")[0] || "Ouvinte").trim().split(/\s+/);
+            const nome = (partes.shift() || "Ouvinte").slice(0, 60);
+            const sobrenome = partes.join(" ").slice(0, 80);
+            await database.ref(`usuarios/${user.uid}`).set({
+                nome, sobrenome, email, whatsapp: "",
+                status_cadastro: "cliente_cadastrado",
+                data_cadastro: Date.now(),
+                avatar_base64: ""
+            });
+            database.ref(`diretorio/${user.uid}`).set({ nome, sobrenome }).catch(() => {});
+        } catch (e) { perfilAutoCriado = false; console.warn("Não foi possível criar o perfil:", e && e.message); }
+    }, 1500);
+}
 
 function renderizarAvatarHeader(dados) {
     const alvo = document.getElementById('avatar-header-circulo');
@@ -787,8 +814,9 @@ function abrirModalJogo(card, modoLojaVenda = false, cardId = "") {
         }
         if (containerDownloads) {
             containerDownloads.innerHTML = "";
-            if (card.botoes) {
-                card.botoes.forEach(btn => {
+            const listaBotoes = Array.isArray(card.botoes) ? card.botoes : Object.values(card.botoes || {});
+            if (listaBotoes.length) {
+                listaBotoes.filter(b => b && b.url).forEach(btn => {
                     const buttonElement = document.createElement('button');
                     buttonElement.className = 'btn-download-dinamico';
                     buttonElement.innerText = btn.texto;
@@ -883,19 +911,49 @@ function ouvirCardsDoCliente(uid) {
     renderizarBibliotecaCliente(bibliotecaIdsAtuais);
 }
 
+// Cards que a tela já viu como pagos, mantidos até o banco confirmar em jogos_liberados
+const liberacoesConfirmadasNaTela = new Set();
+let reparoPixSolicitado = {};
 function idsLiberadosDaConta(dados) {
     const ids = {};
     const lib = (dados && dados.jogos_liberados) || {};
+    const revogados = (dados && dados.acessos_revogados) || {};
     Object.keys(lib).forEach(id => { if (lib[id]) ids[id] = true; });
+    liberacoesConfirmadasNaTela.forEach(id => {
+        if (lib[id] === true || revogados[id]) liberacoesConfirmadasNaTela.delete(id);
+        else ids[id] = true;
+    });
     // Cobranças Pix já pagas também contam (o card aparece mesmo se jogos_liberados atrasar)
     const cobr = (dados && dados.pix_cobrancas) || {};
     Object.keys(cobr).forEach(tx => {
         const c = cobr[tx] || {};
         if (c.status !== "pago") return;
-        Object.keys(c.itens || {}).forEach(id => { ids[id] = true; });
-        if (c.card_id) ids[c.card_id] = true;
+        const itens = Object.keys(c.itens || {});
+        if (!itens.length && c.card_id) itens.push(c.card_id);
+        let faltando = false;
+        itens.forEach(id => {
+            if (revogados[id]) return; // o admin revogou: só volta se o admin liberar de novo
+            ids[id] = true;
+            if (lib[id] !== true) faltando = true;
+        });
+        // Pago mas ainda não gravado em jogos_liberados: pede ao Worker para gravar (libera senha e downloads)
+        if (faltando && !reparoPixSolicitado[tx] && typeof PIX_WORKER_URL === "string") {
+            reparoPixSolicitado[tx] = true;
+            fetch(`${PIX_WORKER_URL}/pix/status/${encodeURIComponent(tx)}`).catch(() => {});
+        }
     });
     return ids;
+}
+
+async function lerConteudoProtegido(cardId) {
+    for (let i = 0; i < 4; i++) {
+        try { return (await database.ref(`cards_conteudo/${cardId}`).once('value')).val() || {}; }
+        catch (e) {
+            console.warn('Conteúdo protegido ainda indisponível', e && e.message);
+            await new Promise(r => setTimeout(r, 1500));
+        }
+    }
+    return null;
 }
 
 function renderizarBibliotecaCliente(liberados) {
@@ -913,9 +971,11 @@ function renderizarBibliotecaCliente(liberados) {
         cardElement.innerHTML = `<div class="card-capa"><img src="${escapar(base.capa_url)}" alt="${escapar(base.titulo)}" loading="lazy"><span class="card-selo-liberado">✔ Liberada</span></div><div class="card-corpo"><h4>${escapar(base.titulo)}</h4></div>`;
         cardElement.addEventListener('contextmenu', (e) => { e.preventDefault(); return false; });
         cardElement.addEventListener('click', async () => {
-            let conteudo = {};
-            try { conteudo = (await database.ref(`cards_conteudo/${cardId}`).once('value')).val() || {}; }
-            catch (e) { console.warn('Conteúdo protegido indisponível', e); }
+            const conteudo = await lerConteudoProtegido(cardId);
+            if (!conteudo) {
+                alert("⏳ Sua compra foi confirmada e o conteúdo está sendo liberado. Tente abrir o card de novo em alguns segundos.");
+                return;
+            }
             abrirModalJogo(Object.assign({}, base, conteudo), false);
         });
         gridCardsCliente.appendChild(cardElement);
@@ -1775,7 +1835,7 @@ async function marcarPagamentoValido(uid, pedidoId, cardId) {
         const titulos = ids.map(id => cacheCardsAdmin[id] ? cacheCardsAdmin[id].titulo : id).join(", ");
         const card = { titulo: titulos, preco: pedido.valor_total ? formatarMoeda(Number(pedido.valor_total)) : "" };
         const lote = {};
-        ids.forEach(id => { lote[`usuarios/${uid}/jogos_liberados/${id}`] = true; });
+        ids.forEach(id => { lote[`usuarios/${uid}/jogos_liberados/${id}`] = true; lote[`usuarios/${uid}/acessos_revogados/${id}`] = null; });
         lote[`usuarios/${uid}/status_cadastro`] = "pago";
         lote[`usuarios/${uid}/pedidos/${pedidoId}`] = null;
         await database.ref().update(lote);
@@ -1869,12 +1929,13 @@ function inicializarPainelAdmin() {
                     if (!alvoBusca.includes(buscaUsuariosAdmin)) return;
                 }
 
-                const status = users[uid].status_cadastro || 'pendente_pagamento';
+                if (!users[uid] || typeof users[uid] !== "object") return;
+                const status = users[uid].status_cadastro || 'cliente_cadastrado';
                 const temPedidos = users[uid].pedidos && Object.keys(users[uid].pedidos).length > 0;
 
                 if (filtroAdminAtual === "pendentes" && !temPedidos) return;
                 if (filtroAdminAtual === "concluidos" && status !== "pago") return;
-                if (filtroAdminAtual === "cadastrados" && status !== "cliente_cadastrado" && status !== "solicitou_exclusao") return;
+                // "Cadastrados" mostra todas as contas, inclusive as criadas pelo painel do Firebase e as que já compraram
 
                 let listaJogosAtivosHtml = "";
                 const liberadosIds = users[uid].jogos_liberados || {};
@@ -2008,8 +2069,11 @@ async function injetarCardDiretoAdmin(uid) {
     const selectedCardId = selectElement.value;
     if (!selectedCardId) return alert("Selecione uma atualização válido para injetar.");
     try {
-        await database.ref(`usuarios/${uid}/status_cadastro`).set("pago");
-        await database.ref(`usuarios/${uid}/jogos_liberados/${selectedCardId}`).set(true);
+        await database.ref().update({
+            [`usuarios/${uid}/status_cadastro`]: "pago",
+            [`usuarios/${uid}/jogos_liberados/${selectedCardId}`]: true,
+            [`usuarios/${uid}/acessos_revogados/${selectedCardId}`]: null
+        });
         alert("🔥 Atualização injetada direto!");
         inicializarPainelAdmin();
     } catch (error) { alert("Erro: " + error.message); }
@@ -2017,7 +2081,10 @@ async function injetarCardDiretoAdmin(uid) {
 
 async function removerAcessoJogo(uid, gameId) {
     if (await confirmarHub("Deseja remover o acesso deste card da conta do ouvinte?")) {
-        await database.ref(`usuarios/${uid}/jogos_liberados/${gameId}`).remove();
+        await database.ref().update({
+            [`usuarios/${uid}/jogos_liberados/${gameId}`]: null,
+            [`usuarios/${uid}/acessos_revogados/${gameId}`]: Date.now()
+        });
         alert("Acesso removido!");
         inicializarPainelAdmin();
     }
@@ -2412,7 +2479,19 @@ function popularSelectDestinatarios(selectId, incluirAdmin = true) {
     const select = document.getElementById(selectId);
     if (!select) return;
     database.ref('diretorio').once('value', snapshot => {
-        const usuarios = snapshot.val() || {};
+        const usuarios = Object.assign({}, snapshot.val() || {});
+        const ehAdminLogado = auth.currentUser && auth.currentUser.email === EMAIL_ADMIN;
+        if (ehAdminLogado) {
+            const faltantes = {};
+            Object.keys(cacheUsuariosAdmin || {}).forEach(uid => {
+                const u = cacheUsuariosAdmin[uid];
+                if (!u || typeof u !== "object" || u.email === EMAIL_ADMIN || usuarios[uid]) return;
+                const nome = (u.nome || (u.email || "Ouvinte").split("@")[0]).toString().slice(0, 80);
+                usuarios[uid] = { nome, sobrenome: u.sobrenome || "" };
+                faltantes[`diretorio/${uid}`] = { nome, sobrenome: (u.sobrenome || "").toString() };
+            });
+            if (Object.keys(faltantes).length) database.ref().update(faltantes).catch(() => {});
+        }
         cacheUsuariosDiretorio = usuarios;
         const opcoes = [];
         Object.keys(usuarios).forEach(uid => {
@@ -2606,6 +2685,7 @@ if (formCadastroAuth) {
         definirCarregandoBotao(btnCadastrar, true);
         definirCarregandoAuth(true, "CRIANDO SUA CONTA...");
 
+        cadastroEmAndamento = true;
         try {
             const credencial = await auth.createUserWithEmailAndPassword(email, senha);
             const uid = credencial.user.uid;
@@ -2613,10 +2693,9 @@ if (formCadastroAuth) {
                 nome, sobrenome, email: (credencial.user.email || email).toLowerCase(), whatsapp,
                 status_cadastro: "cliente_cadastrado",
                 data_cadastro: Date.now(),
-                avatar_base64: "",
-                jogos_liberados: {},
-                pedidos: {}
+                avatar_base64: ""
             });
+            database.ref(`diretorio/${uid}`).set({ nome, sobrenome }).catch(() => {});
             await registrarEventoTemporada('cadastro', {
                 uid: uid,
                 jogador: `${nome} ${sobrenome}`,
@@ -2629,6 +2708,7 @@ if (formCadastroAuth) {
         } catch (erro) {
             alert("Erro ao criar conta: " + erro.message);
         } finally {
+            cadastroEmAndamento = false;
             definirCarregandoBotao(btnCadastrar, false);
             definirCarregandoAuth(false);
         }
