@@ -6,12 +6,12 @@ routes = [
 ]
 [vars]
 ALLOWED_ORIGIN = "https://areadoouvinte.workinstore.org"
-FIREBASE_DB_URL = "PREENCHA_URL_DO_NOVO_REALTIME_DATABASE"
-FIREBASE_WEB_API_KEY = "PREENCHA_CHAVE_PUBLICA_WEB_DO_NOVO_FIREBASE"
-ADMIN_EMAIL = "PREENCHA_EMAIL_ADMIN"
-PIX_CHAVE = ""
-PIX_NOME_RECEBEDOR = ""
-PIX_CIDADE = ""
+FIREBASE_DB_URL = "https://area-do-ouvinte-default-rtdb.firebaseio.com"
+FIREBASE_WEB_API_KEY = "AIzaSyCeAHlot1fv_DOl2VtlOVQyez5rjdfkymQ"
+ADMIN_EMAIL = "admin@admin.com"
+PIX_CHAVE = "60393806324"
+PIX_NOME_RECEBEDOR = "Jose Diego"
+PIX_CIDADE = "Juazeiro"
 PIX_IDENTIFICADOR = "OUVINTE"
 PIX_VALIDADE_MINUTOS = "30"
 # Nunca colocar segredos aqui. Use:
