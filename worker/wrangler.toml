@@ -1,0 +1,18 @@
+name = "areadoouvinte-pix"
+main = "pix-worker.js"
+compatibility_date = "2024-11-01"
+
+# >>> Domínio do site no Cloudflare (zona workinstore.org)
+routes = [
+  { pattern = "areadoouvinte.workinstore.org/api/*", zone_name = "workinstore.org" }
+]
+
+[vars]
+# >>> TROQUE pela URL do Realtime Database do NOVO projeto Firebase
+FIREBASE_DB_URL = "https://SEU-PROJETO-default-rtdb.firebaseio.com"
+ALLOWED_ORIGIN = "https://areadoouvinte.workinstore.org"
+
+# Segredos (NUNCA coloque aqui). Cadastre pelo terminal:
+#   wrangler secret put FIREBASE_DB_SECRET   (Firebase > Configurações > Contas de serviço > Chaves secretas do banco)
+#   wrangler secret put WEBHOOK_TOKEN        (senha longa que vai na URL do webhook do banco)
+#   wrangler secret put ADMIN_TOKEN          (senha longa para confirmação manual)
