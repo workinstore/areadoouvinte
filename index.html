@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Área do Ouvinte</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="tema-ouvinte.css">
+    <meta name="description" content="Área do Ouvinte: explore atualizações musicais, monte sua seleção e pague com Pix.">
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+</head>
+<body>
+
+    <div id="view-auth" class="view">
+        <div class="auth-container">
+            <button type="button" class="btn-link" onclick="irParaTela(viewCliente)">← Voltar à vitrine</button><h2>ÁREA DO OUVINTE</h2><p class="auth-subtitle">Entre para finalizar sua compra e acessar sua biblioteca.</p>
+            <div class="tabs">
+                <button id="tab-login" class="tab-btn active">Entrar</button>
+                <button id="tab-cadastro" class="tab-btn">Criar Conta</button>
+            </div>
+
+            <form id="form-login" class="auth-form active" autocomplete="off">
+                <input type="email" id="login-email" placeholder="Seu e-mail" required autocomplete="off">
+                <input type="password" id="login-shadow-pass" placeholder="Sua senha" required autocomplete="new-password">
+                <input type="hidden" id="login-senha">
+                <button type="submit" id="btn-logar" class="btn-musical">ENTRAR NA SUA CONTA</button>
+
+                <div class="forget-password-container">
+                    <button type="button" id="btn-esqueci-senha" class="btn-link">Esqueci minha senha</button>
+                </div>
+            </form>
+
+            <form id="form-cadastro-auth" class="auth-form" autocomplete="off">
+                <input type="text" id="cad-nome" placeholder="Nome" required>
+                <input type="text" id="cad-sobrenome" placeholder="Sobrenome" required>
+                <input type="tel" id="cad-whatsapp" placeholder="WhatsApp com DDD (Apenas números)" maxlength="15" required>
+                <input type="email" id="cad-email" placeholder="E-mail Válido" required>
+                <input type="password" id="cad-senha" placeholder="Senha (Mín. 6 dígitos)" required>
+                <button type="submit" id="btn-cadastrar" class="btn-musical">CADASTRAR E ENTRAR</button>
+            </form>
+
+            <div id="overlay-auth-carregando" class="overlay-carregando">
+                <div class="aro-carregando"></div>
+                <span id="texto-auth-carregando">CONECTANDO...</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="view-cliente" class="view active">
+        <header class="app-header">
+            <div class="brand"><span class="brand-symbol" aria-hidden="true">♫</span><span>área do <strong>ouvinte</strong><small>SEU UNIVERSO MUSICAL</small></span></div><span class="header-nome-jogador" id="saudacao-ouvinte">Olá, <strong id="user-display-name">visitante</strong></span>
+            <div class="header-acoes">
+                <button type="button" id="btn-tema" class="btn-header-mini" aria-label="Alternar tema">☾ Tema escuro</button>
+                <button type="button" id="btn-abrir-carrinho" class="btn-header-mini">Carrinho <span id="contador-carrinho">0</span></button>
+                <button type="button" id="btn-entrar-vitrine" class="btn-musical" onclick="abrirLoginOuvinte()">Entrar</button>
+                <button data-sessao id="btn-abrir-email" class="btn-header-mini">✉️ E-mail <span id="badge-emails-nao-lidos" class="badge-contador" style="display:none;">0</span></button>
+                <button data-sessao id="btn-abrir-novidades" class="btn-header-mini">📣 Novidades! <span id="badge-novidades-nao-lidas" class="badge-contador" style="display:none;">0</span></button>
+                <button data-sessao id="btn-abrir-perfil" class="btn-header-mini btn-header-perfil">
+                    <span id="avatar-header-circulo" class="avatar-circulo">?</span> Perfil
+                </button>
+                <button onclick="deslogar()" class="btn-sair" data-sessao>Sair</button>
+            </div>
+        </header>
+
+        <div class="container">
+
+            <section class="music-intro">
+                <div class="intro-copy"><span class="eyebrow">DÊ PLAY EM NOVAS POSSIBILIDADES</span><h1>O seu próximo<br>som começa <em>aqui.</em></h1><p>Explore as atualizações, monte sua seleção e encontre tudo em um só lugar. Sua música, no seu ritmo.</p><a href="#area-compra-pendente" class="intro-link">Explorar atualizações <span aria-hidden="true">↗</span></a><div class="intro-notes"><span>♫ Conteúdo digital</span><span>◇ Pagamento com Pix</span><span>↗ Sua biblioteca</span></div></div>
+                <div class="sound-art" aria-hidden="true"><div class="sound-disc"><div class="disc-label">♫<small>ÁREA DO OUVINTE</small></div></div><div class="sound-caption">UMA NOVA FREQUÊNCIA.</div><div class="equalizer"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+            </section>
+            <div id="aviso-configuracao" class="config-notice" role="status" hidden></div>
+            <nav id="area-menu-dinamico" class="nav-dinamica-container">
+                <button type="button" id="btn-hamburguer-menu" class="btn-hamburguer" aria-label="Abrir menu">☰ Menu</button>
+                <ul id="container-links-menu" class="nav-dinamica-list"></ul>
+            </nav>
+
+            <div id="area-compra-pendente" class="box-alerta" style="display: none; max-width: 100%; width: 100%;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; border-bottom: 1px solid var(--border); padding-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+                    <h3 id="texto-alerta-titulo" style="margin: 0;">Explore as atualizações</h3>
+                    <button type="button" id="btn-retrair-vitrine" class="btn-download-dinamico" style="margin: 0; width: auto; padding: 4px 10px; font-size: 0.75rem; border-color: var(--muted-foreground); color: var(--muted-foreground);">Ocultar Vitrine</button>
+                </div>
+
+                <div id="caixa-alerta-analise-comprovante" style="display:none; background: color-mix(in oklab, var(--primary) calc(0.05 * 100%), transparent); border: 1px solid var(--primary); padding: 12px; border-radius: 6px; margin-bottom: 15px; font-size: 0.9rem; color: var(--primary); text-align: left;">
+                    ⏳ Você possui comprovantes enviados em análise pela administração. Suas opções de compra continuam listadas abaixo.
+                </div>
+
+                <div id="wrapper-retratil-vitrine">
+                    <div id="grid-vitrine-vendas" class="grid-cards-vitrine" style="margin-bottom: 20px;"></div>
+
+                    <div id="caixa-pix-geral-backup" style="background: var(--surface-soft); border: 1px solid var(--border); padding: 12px; border-radius: 6px; max-width: 340px; margin: 0 auto 10px auto; display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+                        <div style="text-align: left;">
+                            <span style="font-size: 0.75rem; color: var(--muted-foreground); display: block; text-transform: uppercase; letter-spacing: 0.5px;">Chave PIX Geral:</span>
+                            <strong id="valor-chave-pix" style="color: var(--primary); font-size: 1.05rem; letter-spacing: 0.5px;">Não configurada</strong>
+                        </div>
+                        <button type="button" id="btn-copiar-pix-painel" class="btn-download-dinamico" style="margin:0; padding: 6px 12px; font-size: 0.75rem; border-radius: 4px; cursor: pointer;">📋 Copiar</button>
+                    </div>
+                    <p id="texto-alerta-desc" style="font-size: 0.8rem; color: var(--muted-foreground);">Escolha suas atualizações e adicione ao carrinho. Entre apenas quando quiser finalizar.</p>
+                </div>
+            </div>
+
+            <div id="modal-formulario-envio" class="modal-form">
+                <div class="modal-form-content">
+                    <div class="modal-form-header">
+                        <h3 id="titulo-envio-comprovante-dinamico">Confirmar Pagamento da Pré-Venda</h3>
+                        <button type="button" id="btn-fechar-form" class="btn-fechar">&times;</button>
+                    </div>
+
+                    <form id="form-comprovante">
+                        <input type="hidden" id="id-card-escolhido-compra" value="">
+                        <p class="instrucao">Faça o upload do seu comprovante PIX no valor de <strong id="texto-preco-modal-checkout">R$ 10,00</strong> para análise e liberação das atualizações.</p>
+
+                        <div id="caixa-pix-checkout-container" style="background: var(--surface-soft); border: 1px solid var(--border); padding: 12px; border-radius: 6px; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; min-width: 0; width: 100%;">
+                            <div style="flex: 1; min-width: 0;">
+                                <span style="font-size: 0.7rem; color: var(--muted-foreground); display: block; text-transform: uppercase; margin-bottom: 2px;">Chave PIX para esta Atualização:</span>
+                                <strong id="texto-chave-pix-checkout" style="color: var(--primary); font-size: 0.95rem; font-family: monospace; word-break: break-all; display: block; line-height: 1.4;">Não configurada</strong>
+                            </div>
+                            <button type="button" id="btn-copiar-pix-checkout" class="btn-download-dinamico" style="margin:0; padding: 6px 12px; font-size: 0.75rem; border-radius: 4px; flex-shrink: 0; width: auto;">📋 Copiar</button>
+                        </div>
+
+                        <div id="caixa-copia-cola-checkout" class="caixa-pagamento-extra" style="display:none;">
+                            <span class="rotulo-mini">PIX Copia e Cola</span>
+                            <textarea id="texto-copia-cola-checkout" class="texto-copia-cola" readonly rows="3"></textarea>
+                            <button type="button" id="btn-copiar-copia-cola-checkout" class="btn-download-dinamico" style="margin:6px 0 0 0; width:100%;">📋 Copiar código Copia e Cola</button>
+                        </div>
+
+                        <div id="caixa-qrcode-checkout" class="caixa-pagamento-extra" style="display:none; text-align:center;">
+                            <span class="rotulo-mini">QR Code do PIX</span>
+                            <img id="img-qrcode-checkout" src="" alt="QR Code PIX" class="img-qrcode">
+                            <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+                                <button type="button" id="btn-salvar-qr-checkout" class="btn-download-dinamico" style="margin:0; flex:1;">💾 Salvar QR Code</button>
+                                <button type="button" id="btn-ampliar-qr-checkout" class="btn-download-dinamico" style="margin:0; flex:1;">🔍 Ampliar para escanear</button>
+                            </div>
+                        </div>
+
+                        <div id="drop-zone" class="drop-zone">
+                            <p>Arrastar & Soltar comprovante aqui ou <span class="destaque">Clique para buscar</span></p>
+                            <input type="file" id="comprovante" accept="image/*,application/pdf" style="display:none">
+                        </div>
+                        <div id="file-info" class="file-info">Nenhum arquivo selecionado</div>
+
+                        <button type="submit" id="btn-enviar-tudo" class="btn-musical">ENVIAR COMPROVANTE</button>
+                    </form>
+                </div>
+            </div>
+
+            <main class="hub-jogos" data-sessao>
+                <h2>Sua biblioteca</h2>
+                <div id="grid-cards-cliente" class="grid-cards"></div>
+            </main>
+        </div>
+
+        <button type="button" id="btn-sugestao-flutuante" class="fab-sugestao" title="Enviar sugestão ao administrador">💡</button>
+
+        <a id="btn-whatsapp-flutuante" href="#" target="_blank" class="whatsapp-btn-float">
+            <svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" fill="var(--foreground)" viewBox="0 0 24 24">
+                <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946C.06 5.348 5.397 0 11.948 0c3.179.001 6.161 1.24 8.413 3.488 2.254 2.248 3.492 5.232 3.491 8.409-.003 6.585-5.341 11.931-11.892 11.931-2.006-.001-3.98-.507-5.732-1.469L0 24zm6.59-4.846c1.666.988 3.311 1.494 5.302 1.495 5.482 0 9.941-4.444 9.943-9.916.002-2.651-1.026-5.143-2.895-7.014C17.069 1.84 14.584 1.81 11.948 1.81c-5.486 0-9.944 4.444-9.947 9.917-.001 2.012.529 3.978 1.536 5.671L2.38 21.724l4.267-1.57zM17.475 14.393c-.3-.149-1.776-.875-2.05-.974-.275-.099-.475-.149-.675.149-.199.299-.775.974-.95 1.173-.175.199-.349.224-.649.075-.3-.149-1.266-.466-2.41-1.484-.891-.795-1.492-1.779-1.666-2.079-.175-.3-.019-.461.13-.61.135-.133.3-.349.45-.523.15-.174.2-.299.3-.498.1-.199.05-.374-.025-.523-.075-.149-.675-1.623-.924-2.222-.244-.588-.493-.508-.675-.518-.174-.01-.374-.012-.574-.012-.2 0-.525.075-.8.374-.275.299-1.05 1.026-1.05 2.502 0 1.475 1.075 2.899 1.225 3.098.15.199 2.115 3.23 5.125 4.532.715.308 1.274.493 1.709.631.718.228 1.37.196 1.885.119.574-.085 1.776-.726 2.025-1.424.25-.699.25-1.299.175-1.424-.075-.125-.275-.199-.575-.349z"/>
+            </svg>
+        </a>
+    </div>
+
+    <div id="view-cliente-bloqueado" class="view">
+        <div class="auth-container" style="text-align: center; border-color: var(--danger);">
+            <h2 style="color: var(--danger); margin-bottom: 15px;">Conta em Exclusão</h2>
+            <p style="color: var(--muted-foreground); font-size: 0.9rem; line-height: 1.6; margin-bottom: 20px;">
+                Você solicitou o encerramento dos seus dados. Seu acesso está suspenso enquanto limpamos o banco de dados.
+            </p>
+            <button onclick="deslogar()" class="btn-sair" style="width: 100%;">Sair do Sistema</button>
+        </div>
+    </div>
+
+    <!-- MODAL PERFIL COM AVATAR -->
+    <div id="modal-editar-perfil" class="modal-form">
+        <div class="modal-form-content">
+            <div class="modal-form-header">
+                <h3>⚙️ Configurações do Perfil</h3>
+                <button type="button" id="btn-fechar-perfil" class="btn-fechar">&times;</button>
+            </div>
+            <form id="form-editar-perfil-cliente" style="margin-top: 15px;">
+                <div class="avatar-upload-area">
+                    <img id="preview-avatar-perfil" class="avatar-preview-grande" alt="Avatar" src="">
+                    <div style="flex:1; min-width:0;">
+                        <button type="button" id="btn-escolher-avatar" class="btn-download-dinamico" style="margin:0; width:100%;">🖼️ Enviar foto do avatar</button>
+                        <button type="button" id="btn-remover-avatar" class="btn-link" style="color:var(--danger); margin-top:6px;">Remover foto</button>
+                        <input type="file" id="input-avatar-perfil" accept="image/*" style="display:none;">
+                    </div>
+                </div>
+
+                <label class="rotulo-form">E-mail (Fixo)</label>
+                <input type="email" id="perf-email" disabled style="background:var(--surface-soft); color:var(--muted-foreground); cursor:not-allowed;">
+
+                <label class="rotulo-form">Nome</label>
+                <input type="text" id="perf-nome" required>
+
+                <label class="rotulo-form">Sobrenome</label>
+                <input type="text" id="perf-sobrenome" required>
+
+                <label class="rotulo-form">WhatsApp</label>
+                <input type="text" id="perf-whatsapp" required>
+
+                <button type="submit" class="btn-musical">Salvar Alterações</button>
+                <button type="button" id="btn-solicitar-exclusao-conta" class="btn-sair" style="width:100%; margin-top:10px; background:var(--danger-soft); border-color:var(--danger); color:var(--danger);">🚨 Solicitar Exclusão da Conta</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL DE E-MAIL INTERNO -->
+    <div id="modal-email-interno" class="modal-form">
+        <div class="modal-form-content modal-largo">
+            <div class="modal-form-header">
+                <h3>✉️ Caixa de Mensagens do Hub</h3>
+                <button type="button" id="btn-fechar-email" class="btn-fechar">&times;</button>
+            </div>
+
+            <div class="tabs-scroll">
+                <button type="button" class="tab-btn active" data-aba-email="entrada">📥 Entrada</button>
+                <button type="button" class="tab-btn" data-aba-email="enviados">📤 Enviados</button>
+                <button type="button" class="tab-btn" data-aba-email="novo">✍️ Nova Mensagem</button>
+            </div>
+
+            <div id="aba-email-entrada" class="pane-email active">
+                <div class="barra-gerenciar-mensagens">
+                    <button type="button" class="btn-mini-msg" onclick="marcarTodasComoLidas()">✅ Marcar todas como lidas</button>
+                    <button type="button" class="btn-mini-msg perigo" onclick="limparPastaMensagens('entrada')">🗑️ Limpar entrada</button>
+                </div>
+                <div id="lista-email-entrada" class="lista-emails"></div>
+            </div>
+
+            <div id="aba-email-enviados" class="pane-email">
+                <div class="barra-gerenciar-mensagens">
+                    <button type="button" class="btn-mini-msg perigo" onclick="limparPastaMensagens('enviado')">🗑️ Limpar enviados</button>
+                </div>
+                <div id="lista-email-enviados" class="lista-emails"></div>
+            </div>
+
+            <div id="aba-email-novo" class="pane-email">
+                <form id="form-nova-mensagem">
+                    <label class="rotulo-form">Destinatário</label>
+                    <select id="select-destinatario-email" required></select>
+                    <label class="rotulo-form">Assunto</label>
+                    <input type="text" id="input-assunto-email" placeholder="Assunto da mensagem" maxlength="120" required>
+                    <label class="rotulo-form">Mensagem</label>
+                    <textarea id="input-corpo-email" rows="6" maxlength="2000" placeholder="Escreva sua mensagem..." required></textarea>
+                    <button type="submit" class="btn-musical">ENVIAR MENSAGEM</button>
+                </form>
+            </div>
+
+            <div id="leitor-email" class="leitor-email" style="display:none;">
+                <button type="button" id="btn-voltar-lista-email" class="btn-link" style="color:var(--primary);">← Voltar</button>
+                <h4 id="leitor-email-assunto"></h4>
+                <p id="leitor-email-meta" class="meta-email"></p>
+                <div id="leitor-email-corpo" class="corpo-email"></div>
+
+                <form id="form-editar-mensagem" class="form-editar-mensagem" style="display:none;">
+                    <label class="rotulo-form">Assunto</label>
+                    <input type="text" id="editar-msg-assunto" maxlength="120" required>
+                    <label class="rotulo-form">Mensagem</label>
+                    <textarea id="editar-msg-corpo" rows="6" maxlength="2000" required></textarea>
+                    <div class="barra-acoes-mensagem">
+                        <button type="submit" class="btn-musical">💾 Salvar alterações</button>
+                        <button type="button" id="btn-cancelar-edicao-msg" class="btn-mini-msg">Cancelar</button>
+                    </div>
+                </form>
+
+                <div class="barra-acoes-mensagem">
+                    <button type="button" id="btn-responder-email" class="btn-musical">↩️ Responder</button>
+                    <button type="button" id="btn-editar-email" class="btn-mini-msg">✏️ Editar</button>
+                    <button type="button" id="btn-marcar-nao-lido-email" class="btn-mini-msg">📩 Marcar como não lida</button>
+                    <button type="button" id="btn-excluir-email" class="btn-mini-msg perigo">🗑️ Excluir</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DE SUGESTÃO -->
+    <div id="modal-sugestao" class="modal-form">
+        <div class="modal-form-content">
+            <div class="modal-form-header">
+                <h3>💡 Enviar Sugestão ao Admin</h3>
+                <button type="button" id="btn-fechar-sugestao" class="btn-fechar">&times;</button>
+            </div>
+            <form id="form-sugestao">
+                <p class="instrucao">Sua sugestão chega ao administrador junto com todos os seus dados cadastrais para retorno.</p>
+                <label class="rotulo-form">Assunto</label>
+                <input type="text" id="sugestao-assunto" maxlength="120" placeholder="Ex: Melhoria na vitrine" required>
+                <label class="rotulo-form">Descreva sua sugestão</label>
+                <textarea id="sugestao-texto" rows="6" maxlength="2000" placeholder="Conte o que podemos melhorar..." required></textarea>
+                <button type="submit" class="btn-musical">ENVIAR SUGESTÃO</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-esqueci-senha" class="modal-form">
+        <div class="modal-form-content">
+            <div class="modal-form-header">
+                <h3>🔑 Recuperar Senha</h3>
+                <button type="button" id="btn-fechar-esqueci-senha" class="btn-fechar">&times;</button>
+            </div>
+            <form id="form-recuperar-senha-interno" style="margin-top: 15px;">
+                <p class="instrucao">Informe seu e-mail cadastrado abaixo. Enviaremos um link seguro para você redefinir a sua credencial de acesso.</p>
+                <input type="email" id="recuperar-email" placeholder="Digite seu e-mail cadastrado" required style="width: 100%; background-color: var(--surface-soft); border: 1px solid var(--border); border-radius: 4px; padding: 12px; color: var(--foreground); font-size: 0.95rem; margin-bottom: 20px;">
+                <button type="submit" class="btn-musical">ENVIAR LINK DE REDEFINIÇÃO</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ====================== ÁREA ADMIN ====================== -->
+    <div id="view-admin" class="view">
+        <header class="app-header">
+            <h2>PAINEL DE CONTROLE ADMIN</h2>
+            <div class="header-acoes">
+                <button type="button" id="btn-abrir-painel-admin" class="btn-header-mini">🛠️ Abrir Painel</button>
+                <button onclick="deslogar()" class="btn-sair">Sair</button>
+            </div>
+        </header>
+
+        <div class="container">
+            <h3 class="titulo-secao">Visão Gerencial da Temporada</h3>
+            <div id="grid-kpis-dashboard" class="grid-kpis"></div>
+
+            <div class="atalhos-admin">
+                <button type="button" class="btn-atalho-admin" data-abrir-aba="cards">1 · Cards de Atualização</button>
+                <button type="button" class="btn-atalho-admin" data-abrir-aba="menu">2 · Menu Horizontal</button>
+                <button type="button" class="btn-atalho-admin" data-abrir-aba="usuarios">3 · Usuários &amp; Pedidos</button>
+                <button type="button" class="btn-atalho-admin" data-abrir-aba="pagamentos">4 · Conferência de Pagamentos</button>
+                <button type="button" class="btn-atalho-admin" data-abrir-aba="relatorios">5 · Relatórios</button>
+                <button type="button" class="btn-atalho-admin" data-abrir-aba="mensagens">6 · Sugestões &amp; Mensagens</button>
+                <button type="button" class="btn-atalho-admin" data-abrir-aba="temporadas">7 · Temporadas</button>
+                <button type="button" class="btn-atalho-admin" data-abrir-aba="novidades">8 · Novidades!</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL ADMINISTRATIVO COM ABAS -->
+    <div id="modal-painel-admin" class="modal-form">
+        <div class="modal-form-content modal-admin-full">
+            <div class="modal-form-header">
+                <h3>🛠️ Painel Administrativo</h3>
+                <button type="button" id="btn-fechar-painel-admin" class="btn-fechar">&times;</button>
+            </div>
+
+            <div class="tabs-scroll" id="barra-abas-admin">
+                <button type="button" class="tab-btn active" data-aba-admin="cards">1 · Criar Card</button>
+                <button type="button" class="tab-btn" data-aba-admin="menu">2 · Menu Horizontal</button>
+                <button type="button" class="tab-btn" data-aba-admin="usuarios">3 · Usuários</button>
+                <button type="button" class="tab-btn" data-aba-admin="pagamentos">4 · Pagamentos</button>
+                <button type="button" class="tab-btn" data-aba-admin="relatorios">5 · Relatórios</button>
+                <button type="button" class="tab-btn" data-aba-admin="mensagens">6 · Mensagens</button>
+                <button type="button" class="tab-btn" data-aba-admin="temporadas">7 · Temporadas</button>
+                <button type="button" class="tab-btn" data-aba-admin="novidades">8 · Novidades!</button>
+            </div>
+
+            <!-- ABA 1 -->
+            <div id="aba-admin-cards" class="pane-admin active">
+                <h3 id="titulo-form-card">Criar Novo Card de Atualização</h3>
+                <form id="form-criar-card">
+                    <input type="hidden" id="card-id-edicao" value="">
+                    <input type="text" id="card-titulo" placeholder="Título da Atualização" required>
+                    <input type="text" id="card-capa" placeholder="URL da Imagem da Capa (JPG, PNG, WEBP ou GIF)" required>
+                    <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px;">
+                        <button type="button" id="btn-escolher-capa-card" class="btn-download-dinamico" style="margin:0; flex:1;">🖼️ Subir capa do computador (aceita GIF animado)</button>
+                        <input type="file" id="input-capa-card" accept="image/*,image/gif,.gif" style="display:none;">
+                    </div>
+                    <p id="status-capa-card" class="mini-status" style="text-align:left;">Cole uma URL ou envie um arquivo. GIFs mantêm a animação (limite 3MB).</p>
+                    <textarea id="card-descricao" placeholder="Descrição/Informações da Atualização" rows="3" required></textarea>
+
+                    <h4>Comercialização da Atualização</h4>
+                    <div class="link-group">
+                        <input type="text" id="card-preco" placeholder="Preço da Atualização (Ex: R$ 10,00)" required>
+                        <input type="text" id="card-pix" placeholder="Chave PIX de Recebimento" required>
+                    </div>
+
+                    <h4>⚡ Pix Automático (QR Code e Copia-Cola gerados na compra)</h4>
+                    <p class="mini-status" style="text-align:left;">Preencha estes campos para que cada compra gere um Pix único e a atualização seja liberada automaticamente quando o pagamento cair.</p>
+                    <div class="link-group">
+                        <input type="text" id="card-pix-chave-qr" placeholder="Chave Pix usada no QR (CPF, CNPJ, e-mail, telefone +55... ou aleatória)">
+                        <input type="text" id="card-pix-nome-recebedor" placeholder="Nome do destinatário (quem recebe)" maxlength="25">
+                    </div>
+                    <div class="link-group">
+                        <input type="text" id="card-pix-valor" placeholder="Valor da atualização (Ex: 10,00)" inputmode="decimal">
+                        <input type="text" id="card-pix-identificador" placeholder="Identificador (Ex: ATUALIZA01)" maxlength="10">
+                    </div>
+                    <div class="link-group" style="grid-template-columns: 1fr;">
+                        <input type="text" id="card-pix-cidade" placeholder="Cidade do recebedor (Ex: FORTALEZA)" maxlength="15">
+                    </div>
+
+                    <label class="rotulo-form">Colar Pix Copia-Cola (código BR Code da atualização)</label>
+                    <textarea id="card-pix-copia-cola" rows="3" placeholder="00020126... cole aqui o código copia e cola"></textarea>
+
+                    <label class="rotulo-form">QR Code do PIX (imagem 1:1 — convertida em base64 no upload)</label>
+                    <div class="upload-qr-area">
+                        <img id="preview-qr-card" class="img-qrcode-preview" alt="Pré-visualização do QR Code" src="">
+                        <div style="flex:1; min-width:0;">
+                            <button type="button" id="btn-escolher-qr-card" class="btn-download-dinamico" style="margin:0; width:100%;">📷 Subir imagem do QR Code</button>
+                            <button type="button" id="btn-remover-qr-card" class="btn-link" style="color:var(--danger); margin-top:6px;">Remover QR Code</button>
+                            <input type="file" id="input-qr-card" accept="image/*" style="display:none;">
+                            <p id="status-qr-card" class="mini-status">Nenhuma imagem carregada.</p>
+                        </div>
+                    </div>
+
+                    <h4>Configurar Botões de Download (Até 4)</h4>
+                    <div class="link-group"><input type="text" id="btn-txt-1" placeholder="Texto Botão 1"><input type="url" id="btn-url-1" placeholder="URL Download 1"></div>
+                    <div class="link-group"><input type="text" id="btn-txt-2" placeholder="Texto Botão 2"><input type="url" id="btn-url-2" placeholder="URL Download 2"></div>
+                    <div class="link-group"><input type="text" id="btn-txt-3" placeholder="Texto Botão 3"><input type="url" id="btn-url-3" placeholder="URL Download 3"></div>
+                    <div class="link-group"><input type="text" id="btn-txt-4" placeholder="Texto Botão 4"><input type="url" id="btn-url-4" placeholder="URL Download 4"></div>
+
+                    <h4>Segurança e Chaves da Atualização</h4>
+                    <div class="link-group" style="grid-template-columns: 1fr;">
+                        <input type="text" id="card-senha-patch" placeholder="Senha de Descompactação">
+                    </div>
+
+                    <div style="display:flex; gap:10px; margin-top:10px;">
+                        <button type="submit" id="btn-salvar-card" class="btn-musical">SALVAR CARD</button>
+                        <button type="button" id="btn-cancelar-edicao" class="btn-sair" style="display:none; margin-top:0; height:45px;">Cancelar</button>
+                    </div>
+                </form>
+
+                <div style="margin-top: 30px; border-top: 2px solid var(--border); padding-top: 20px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; gap:8px; flex-wrap:wrap;">
+                        <h3>Cards Cadastrados</h3>
+                        <button id="btn-exportar-cards" class="btn-visualizar-comprovante" style="width:auto; margin:0; padding:6px 12px;">📥 Exportar (JSON)</button>
+                    </div>
+                    <input type="search" id="busca-cards-admin" placeholder="🔎 Pesquisar card pelo título ou preço" style="margin-bottom:12px;">
+                    <div id="lista-cards-criados" class="lista-usuarios"></div>
+                    <div id="paginacao-cards" class="paginacao-hub"></div>
+                </div>
+            </div>
+
+            <!-- ABA 2 -->
+            <div id="aba-admin-menu" class="pane-admin">
+                <h3>Construtor Visual do Menu Horizontal</h3>
+                <p class="instrucao">Arraste pelo punho <strong>⠿</strong> (mouse ou toque) para reordenar categorias e links.</p>
+                <div id="construtor-menu-visual-container"></div>
+                <div style="display: flex; gap: 10px; margin-top: 15px; flex-wrap: wrap;">
+                    <button type="button" onclick="adicionarBlocoCategoriaVisual()" class="btn-visualizar-comprovante" style="margin:0; border-color: var(--primary); color: var(--primary); background: color-mix(in oklab, var(--primary) calc(0.05 * 100%), transparent); width:auto; flex:1;">+ Nova Categoria</button>
+                    <button type="button" id="btn-salvar-visual-menu" class="btn-musical" style="padding:10px; font-size:0.85rem; width:auto; flex:1;">Salvar Layout Menu</button>
+                </div>
+            </div>
+
+            <!-- ABA 3 -->
+            <div id="aba-admin-usuarios" class="pane-admin">
+                <h3>Controle de Usuários e Pedidos</h3>
+                <div class="tabs-scroll" style="margin-bottom:15px;">
+                    <button id="tab-solic-pendentes" class="tab-btn active">Pendentes</button>
+                    <button id="tab-solic-concluidos" class="tab-btn">Aprovados</button>
+                    <button id="tab-solic-cadastrados" class="tab-btn">Cadastrados</button>
+                </div>
+
+                <input type="search" id="busca-usuarios-admin" placeholder="🔎 Buscar por nome, e-mail ou WhatsApp" style="margin-bottom:12px;">
+
+                <div id="container-reset-pre-venda" style="margin-bottom: 15px; display: none; background: var(--surface-soft); border: 1px dashed var(--primary); padding: 10px; border-radius: 6px; text-align: center;">
+                    <button id="btn-reset-geral-temporada" class="btn-musical" style="margin:0; width:100%; height:35px; padding:0; font-size:0.8rem;">📦 ARQUIVAR APROVADOS DA TEMPORADA</button>
+                </div>
+
+                <div id="lista-usuarios-admin" class="lista-usuarios"></div>
+                <div id="paginacao-usuarios" class="paginacao-hub"></div>
+            </div>
+
+            <!-- ABA 4 -->
+            <div id="aba-admin-pagamentos" class="pane-admin">
+                <h3>Conferência de Pagamentos</h3>
+                <p class="instrucao">Confira cada comprovante enviado e marque como <strong>válido</strong> para liberar a atualização, ou recuse com registro do motivo.</p>
+                <div class="grid-kpis" id="grid-kpis-pagamentos"></div>
+                <div id="lista-conferencia-pagamentos" class="lista-usuarios" style="margin-top:15px;"></div>
+            </div>
+
+            <!-- ABA 5 -->
+            <div id="aba-admin-relatorios" class="pane-admin">
+                <h3>Relatórios da Temporada</h3>
+                <div class="grid-kpis" id="grid-kpis-relatorios"></div>
+                <h4>Vendas por Atualização</h4>
+                <div id="tabela-vendas-patch" class="tabela-relatorio"></div>
+                <h4>Novos Usuários</h4>
+                <div id="tabela-novos-usuarios" class="tabela-relatorio"></div>
+                <button type="button" id="btn-exportar-relatorio" class="btn-musical" style="margin-top:15px;">📊 Exportar relatório (CSV)</button>
+            </div>
+
+            <!-- ABA 6 -->
+            <div id="aba-admin-mensagens" class="pane-admin">
+                <h3>Sugestões dos Ouvintes</h3>
+                <div id="lista-sugestoes-admin" class="lista-usuarios"></div>
+                <h3 style="margin-top:25px;">Enviar mensagem interna</h3>
+                <form id="form-msg-admin">
+                    <label class="rotulo-form">Destinatário</label>
+                    <select id="select-destinatario-admin" required></select>
+                    <label class="rotulo-form">Assunto</label>
+                    <input type="text" id="assunto-msg-admin" maxlength="120" required>
+                    <label class="rotulo-form">Mensagem</label>
+                    <textarea id="corpo-msg-admin" rows="5" maxlength="2000" required></textarea>
+                    <button type="submit" class="btn-musical">ENVIAR</button>
+                </form>
+            </div>
+
+            <!-- ABA 7 · TEMPORADAS -->
+            <div id="aba-admin-temporadas" class="pane-admin">
+                <h3>Gestão de Temporadas (encerramento mensal)</h3>
+                <p class="instrucao">Cada mês é uma temporada. Tudo o que acontece fica registrado: compras de atualizações, comprovantes, sugestões, novidades, comentários, cadastros e liberações. Ao encerrar o mês, os números são fotografados e o histórico fica guardado para sempre.</p>
+
+                <div class="caixa-temporada-atual">
+                    <h4 id="titulo-temporada-atual">Temporada aberta</h4>
+                    <div class="grid-kpis" id="grid-kpis-temporada-aberta"></div>
+                    <button type="button" id="btn-encerrar-temporada" class="btn-musical" style="margin-top:12px;">🗓️ ENCERRAR TEMPORADA DO MÊS</button>
+                </div>
+
+                <h4>Registros da temporada em andamento</h4>
+                <div id="area-temporada-aberta"></div>
+
+                <h4 style="margin-top:22px;">Histórico de todas as temporadas</h4>
+                <div id="lista-temporadas-historico" class="lista-usuarios"></div>
+            </div>
+
+            <!-- ABA 8 · NOVIDADES -->
+            <div id="aba-admin-novidades" class="pane-admin">
+                <h3 id="titulo-form-novidade">Publicar nova novidade</h3>
+                <p class="instrucao">A novidade aparece na tela de todos os ouvintes até que eles a abram e leiam. Depois disso ela continua disponível no menu <strong>Novidades!</strong> deles.</p>
+                <form id="form-novidade">
+                    <label class="rotulo-form">Título da novidade</label>
+                    <input type="text" id="novidade-titulo" maxlength="140" placeholder="Ex: Novidades musicais de setembro" required>
+
+                    <label class="rotulo-form">Descrição da novidade</label>
+                    <textarea id="novidade-descricao" rows="6" maxlength="4000" placeholder="Escreva aqui o conteúdo completo da novidade..." required></textarea>
+
+                    <h4>Links de download (até 4 — opcional)</h4>
+                    <div class="link-group"><input type="text" id="novidade-link-txt-1" placeholder="Texto do link 1"><input type="url" id="novidade-link-url-1" placeholder="URL do download 1"></div>
+                    <div class="link-group"><input type="text" id="novidade-link-txt-2" placeholder="Texto do link 2"><input type="url" id="novidade-link-url-2" placeholder="URL do download 2"></div>
+                    <div class="link-group"><input type="text" id="novidade-link-txt-3" placeholder="Texto do link 3"><input type="url" id="novidade-link-url-3" placeholder="URL do download 3"></div>
+                    <div class="link-group"><input type="text" id="novidade-link-txt-4" placeholder="Texto do link 4"><input type="url" id="novidade-link-url-4" placeholder="URL do download 4"></div>
+
+                    <label class="linha-checkbox">
+                        <input type="checkbox" id="novidade-permitir-comentarios" checked>
+                        Permitir que os usuários comentem nesta novidade
+                    </label>
+
+                    <div style="display:flex; gap:10px; margin-top:10px;">
+                        <button type="submit" class="btn-musical">SALVAR NOVIDADE</button>
+                        <button type="button" id="btn-cancelar-novidade" class="btn-sair" style="display:none; margin-top:0; height:45px;">Cancelar</button>
+                    </div>
+                </form>
+
+                <div style="margin-top:28px; border-top:2px solid var(--border); padding-top:18px;">
+                    <h3>Novidades publicadas</h3>
+                    <div id="lista-novidades-admin" class="lista-usuarios"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DETALHES DO JOGO -->
+    <div id="modal-details-container-musical">
+        <div id="modal-detalhes-jogo" class="modal-jogos">
+            <div class="modal-content" style="background:var(--surface); border:1px solid var(--border); border-radius:8px; width:95%; max-width:750px; overflow:hidden; padding:0;">
+                <div style="display:flex; flex-direction:row; flex-wrap:wrap; width:100%;">
+
+                    <div style="flex:1 1 280px; background:var(--surface-soft); display:flex; align-items:center; justify-content:center; padding:10px;">
+                        <img id="modal-jogo-capa" src="" alt="Capa" style="width:100%; max-width:260px; height:auto; object-fit:contain; border-radius:6px; box-shadow:0 4px 15px rgba(0,0,0,0.6);">
+                    </div>
+
+                    <div class="modal-info" style="flex:1.2 1 340px; padding:25px; display:flex; flex-direction:column; justify-content:space-between; background:var(--surface); position:relative; min-width: 0;">
+
+                        <div style="margin-top:10px;">
+                            <h3 id="modal-jogo-titulo" style="font-size:1.5rem; color:var(--foreground); font-weight:bold; margin-bottom:15px; border-bottom:1px solid var(--border); padding-bottom:10px;">Título</h3>
+                            <p id="modal-jogo-descricao" style="color:var(--muted-foreground); font-size:0.9rem; line-height:1.6; margin-bottom:20px; max-height:140px; overflow-y:auto; padding-right:5px; text-align:justify;">Descrição</p>
+                        </div>
+
+                        <div>
+                            <div id="container-senha-protegida-modal" style="margin-bottom:20px; background:var(--surface-soft); border:1px solid var(--border); padding:15px; border-radius:6px; text-align:center; min-width: 0;">
+                                <button type="button" id="btn-revelar-senha-modal" class="btn-download-dinamico" style="margin:0; width:100%; font-size:0.85rem; border-color:var(--primary); color:var(--primary); border-radius:4px;">🔑 Exibir Senha da Atualização</button>
+                                <div id="area-texto-senha-secreta" style="display: none; margin-top:5px; background:var(--surface-soft); padding:10px; border-radius:4px; border:1px solid var(--border); min-width: 0; word-break: break-all;">
+                                    <span style="font-size:0.75rem; color:var(--muted-foreground); display:block; text-transform:uppercase; margin-bottom:4px; letter-spacing:0.5px;">Senha de Extração:</span>
+                                    <strong id="texto-senha-secreta-real" style="color:var(--primary); font-size:1.25rem; letter-spacing:1px; display:block; margin-bottom:8px; font-family:monospace; word-break: break-all;">---</strong>
+                                    <button type="button" id="btn-copiar-senha-modal" class="btn-musical" style="height:32px; padding:0 15px; font-size:0.8rem; width:auto; display:inline-flex; align-items:center; justify-content:center; border-radius:4px; text-transform:none; letter-spacing:0.5px;">📋 Copiar Chave</button>
+                                </div>
+                            </div>
+
+                            <div id="container-botoes-acao-modal">
+                                <div id="modal-jogo-botoes" class="area-botoes-download" style="display:flex; flex-direction:column; gap:10px;"></div>
+
+                                <div id="bloco-pix-dinamico-preview" style="display:none; background:var(--surface-soft); border:1px solid var(--border); padding:10px; border-radius:6px; margin-bottom:12px; text-align:left; min-width: 0;">
+                                    <span style="font-size:0.7rem; color:var(--muted-foreground); display:block; text-transform:uppercase; margin-bottom:2px;">Chave PIX desta Atualização:</span>
+                                    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; min-width: 0;">
+                                        <strong id="texto-pix-dinamico-preview-real" style="color:var(--primary); font-size:0.9rem; font-family:monospace; word-break:break-all; flex:1; min-width: 0; display: block;">---</strong>
+                                        <button type="button" id="btn-copiar-pix-preview-dinamico" class="btn-download-dinamico" style="margin:0; padding:4px 8px; font-size:0.7rem; height:28px; width: auto; flex-shrink: 0;">📋 Copiar</button>
+                                    </div>
+                                </div>
+
+                                <button type="button" id="btn-adquirir-patch-vitrine" class="btn-musical" style="width:100%; display:none;">ADICIONAR AO CARRINHO (<span id="texto-preco-botao-dinamico">R$ 10,00</span>)</button>
+                            </div>
+
+                            <button type="button" onclick="fecharModalJogo()" class="btn-sair" style="width: 100%; margin-top: 15px; height: 40px; padding: 0; cursor: pointer; display: block;">Fechar Janela</button>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- LIGHTBOX QR CODE -->
+    <div id="lightbox-qrcode" class="lightbox-qr">
+        <div class="lightbox-qr-inner">
+            <img id="lightbox-qr-img" src="" alt="QR Code PIX ampliado">
+            <button type="button" id="btn-fechar-lightbox-qr" class="btn-musical" style="margin-top:12px;">Fechar</button>
+        </div>
+    </div>
+
+
+    <!-- ALERTA FLUTUANTE DE NOVIDADES NÃO LIDAS -->
+    <div id="alerta-novidades-novas" style="display:none;">
+        <header>
+            📣 Novidades para você ler
+            <button type="button" id="btn-fechar-alerta-novidades" title="Ocultar aviso">&times;</button>
+        </header>
+        <div id="lista-alerta-novidades"></div>
+    </div>
+
+    <!-- MODAL LISTA DE NOVIDADES (OUVINTE) -->
+    <div id="modal-novidades" class="modal-form">
+        <div class="modal-form-content modal-largo">
+            <div class="modal-form-header">
+                <h3>📣 Novidades!</h3>
+                <button type="button" id="btn-fechar-novidades" class="btn-fechar">&times;</button>
+            </div>
+            <p class="instrucao">Todas as novidades lançadas pela administração ficam guardadas aqui. Toque em uma delas para ler e comentar.</p>
+            <div id="lista-novidades-cliente" class="lista-novidades"></div>
+        </div>
+    </div>
+
+    <!-- MODAL DE LEITURA DA NOVIDADE -->
+    <div id="modal-novidade-detalhe" class="modal-form">
+        <div class="modal-form-content modal-largo">
+            <div class="modal-form-header">
+                <h3 id="novidade-detalhe-titulo">Novidade</h3>
+                <button type="button" id="btn-fechar-novidade-detalhe" class="btn-fechar">&times;</button>
+            </div>
+            <p class="meta-email" id="novidade-detalhe-data"></p>
+            <div class="texto-novidade" id="novidade-detalhe-descricao"></div>
+            <div class="area-links-novidade" id="novidade-detalhe-links"></div>
+
+            <div class="bloco-comentarios-novidade">
+                <h4>💬 Comentários</h4>
+                <div class="lista-comentarios-novidade" id="novidade-detalhe-comentarios"></div>
+                <p class="aviso-bloqueado" id="aviso-comentarios-bloqueados" style="display:none;">Os comentários desta novidade estão desativados pela administração.</p>
+                <form id="form-comentario-novidade" style="display:none;">
+                    <label class="rotulo-form">Deixe seu comentário</label>
+                    <textarea id="novidade-comentario-texto" rows="3" maxlength="1200" placeholder="Escreva o que achou..." required></textarea>
+                    <button type="submit" class="btn-musical">PUBLICAR COMENTÁRIO</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL HISTÓRICO DA TEMPORADA (ADMIN) -->
+    <div id="modal-temporada-detalhe" class="modal-form">
+        <div class="modal-form-content modal-largo">
+            <div class="modal-form-header">
+                <h3 id="titulo-temporada-detalhe">Temporada</h3>
+                <button type="button" id="btn-fechar-temporada-detalhe" class="btn-fechar">&times;</button>
+            </div>
+            <div class="grid-kpis" id="grid-kpis-temporada-detalhe"></div>
+            <div id="conteudo-temporada-detalhe"></div>
+            <button type="button" id="btn-exportar-temporada" class="btn-musical" style="margin-top:14px;">📊 Exportar histórico (CSV)</button>
+        </div>
+    </div>
+
+        <!-- MODAL PIX AUTOMÁTICO -->
+    <div id="modal-pix-automatico" class="modal-form">
+        <div class="modal-form-content">
+            <div class="modal-form-header">
+                <h3 id="titulo-pix-automatico">Pagar com Pix</h3>
+                <button type="button" id="btn-fechar-pix-automatico" class="btn-fechar">&times;</button>
+            </div>
+            <form id="form-dados-pagador" autocomplete="off">
+                <p class="instrucao">Para gerar um Pix seguro e exclusivo para você, informe seus dados. Valor: <strong id="texto-valor-pix-automatico">R$ 0,00</strong></p>
+                <input type="text" id="pagador-nome" placeholder="Nome completo" required minlength="5">
+                <input type="text" id="pagador-cpf" placeholder="CPF (somente números)" inputmode="numeric" maxlength="14" required>
+                <p id="erro-pagador" class="mini-status" style="color:var(--danger); display:none;"></p>
+                <button type="submit" id="btn-gerar-pix" class="btn-musical">GERAR QR CODE PIX</button><button type="button" id="btn-pix-manual-alternativo" class="btn-link" onclick="abrirCheckoutManualOuvinte(pixCardAtual)">Prefiro enviar um comprovante manualmente</button>
+            </form>
+            <div id="area-pix-gerado" style="display:none; text-align:center;">
+                <p class="cart-total">Total da seleção <strong id="valor-final-pix">R$ 0,00</strong></p>
+                <div id="status-pix-automatico" class="status-pix pendente">⏳ Aguardando pagamento...</div>
+                <img id="img-qr-pix-automatico" class="img-qrcode" alt="QR Code Pix" src="">
+                <span class="rotulo-mini">PIX Copia e Cola</span>
+                <textarea id="texto-cc-pix-automatico" class="texto-copia-cola" readonly rows="4"></textarea>
+                <button type="button" id="btn-copiar-cc-pix-automatico" class="btn-download-dinamico" style="margin:6px 0 0 0; width:100%;">📋 Copiar código Copia e Cola</button>
+                <p class="mini-status">Identificador da cobrança: <strong id="texto-txid-pix-automatico"></strong></p>
+                <p class="mini-status">Assim que o pagamento for confirmado a atualização aparece na sua biblioteca automaticamente. Pode manter esta janela aberta.</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+    <div id="modal-carrinho" class="modal-form" role="dialog" aria-modal="true" aria-labelledby="titulo-carrinho"><div class="modal-form-content cart-content"><div class="modal-form-header"><h3 id="titulo-carrinho">Sua seleção</h3><button type="button" class="btn-fechar" aria-label="Fechar carrinho" onclick="fecharCarrinhoOuvinte()">×</button></div><p class="instrucao">Cada atualização aparece uma única vez na sua seleção.</p><div id="lista-carrinho"></div><div class="cart-total"><span>Total</span><strong id="total-carrinho">R$ 0,00</strong></div><p id="aviso-carrinho" class="instrucao"></p><button type="button" id="btn-finalizar-carrinho" class="btn-musical" onclick="finalizarCarrinhoOuvinte()">Finalizar compra</button></div></div>
+    <footer class="music-footer"><strong>área do ouvinte</strong><span>Sua música. Sua seleção. Seu espaço.</span></footer>
+    <script src="config.js"></script>
+    <script src="compra-core.js"></script>
+    <script src="pix-core.js"></script>
+    <script src="pix.js"></script>
+    <script src="carrinho.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
