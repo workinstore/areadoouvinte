@@ -13,6 +13,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap">
     <link rel="stylesheet" href="style.css">
+    <script>
+        // Aplica o tema salvo antes de desenhar a página (escuro é o padrão)
+        (function () { try { if (localStorage.getItem('ao_tema') === 'claro') document.documentElement.setAttribute('data-tema', 'claro'); } catch (e) {} })();
+    </script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
@@ -76,6 +80,7 @@
                 <button type="button" id="btn-abrir-carrinho" class="btn-carrinho" aria-label="Abrir carrinho">
                     🛒 <span class="rotulo-carrinho">Carrinho</span> <span id="badge-carrinho" class="badge-carrinho">0</span>
                 </button>
+                <button type="button" class="btn-tema" onclick="alternarTema()" title="Alternar tema claro/escuro" aria-label="Alternar tema claro/escuro">☀️</button>
                 <button onclick="deslogar()" class="btn-sair so-logado">Sair</button>
             </div>
         </header>
@@ -189,6 +194,7 @@
     </div>
 
     <div id="view-cliente-bloqueado" class="view">
+        <button type="button" class="btn-tema btn-tema-flutuante" onclick="alternarTema()" title="Alternar tema claro/escuro" aria-label="Alternar tema claro/escuro">☀️</button>
         <div class="auth-container" style="text-align: center; border-color: #d63a3a;">
             <h2 style="color: #d63a3a; margin-bottom: 15px;">Conta em Exclusão</h2>
             <p style="color: #5d6672; font-size: 0.9rem; line-height: 1.6; margin-bottom: 20px;">
@@ -339,6 +345,7 @@
             <h2>PAINEL DE CONTROLE ADMIN</h2>
             <div class="header-acoes">
                 <button type="button" id="btn-abrir-painel-admin" class="btn-header-mini">🛠️ Abrir Painel</button>
+                <button type="button" class="btn-tema" onclick="alternarTema()" title="Alternar tema claro/escuro" aria-label="Alternar tema claro/escuro">☀️</button>
                 <button onclick="deslogar()" class="btn-sair">Sair</button>
             </div>
         </header>

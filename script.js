@@ -158,6 +158,7 @@ const wrapperRetratilVitrine = document.getElementById('wrapper-retratil-vitrine
 
 let usuarioLogadoUid = null;
 let dadosClienteAtual = {};
+let bibliotecaIdsAtuais = {};
 let filtroAdminAtual = "pendentes";
 let comprovanteBase64Global = "";
 let avatarBase64Temp = null;      // null = não alterado
@@ -303,6 +304,7 @@ function restaurarTelaLoginDoZero() {
 
     usuarioLogadoUid = null;
     dadosClienteAtual = {};
+    bibliotecaIdsAtuais = {};
     comprovanteBase64Global = "";
     avatarBase64Temp = null;
     qrCodeBase64Temp = "";
@@ -417,6 +419,7 @@ auth.onAuthStateChanged(user => {
                 }
 
                 povoarVitrineDeVendasCliente(dados.jogos_liberados || {});
+                renderizarBibliotecaCliente(idsLiberadosDaConta(dados));
                 irParaTela(viewCliente);
                 if (!ouvintesClienteIniciados) {
                     ouvintesClienteIniciados = true;
@@ -459,6 +462,7 @@ database.ref('cards_disponiveis').on('value', snapshot => {
     cacheCardsVitrine = snapshot.val() || {};
     renderizarVitrine();
     renderizarCarrinho();
+    if (usuarioLogadoUid && typeof renderizarBibliotecaCliente === "function") renderizarBibliotecaCliente(bibliotecaIdsAtuais);
 }, erro => console.warn("Vitrine indisponível:", erro && erro.message));
 
 function povoarVitrineDeVendasCliente(jogosLiberadosUsuario) {
@@ -870,29 +874,42 @@ function alimentarSelectComCards(selectElement, jogosJaLiberados = {}) {
     });
 }
 
+// Biblioteca do ouvinte: desenhada a partir dos dados da própria conta (usuarios/<uid>)
+// e dos cards públicos já carregados na vitrine. Assim o card aparece na hora em que
+// o Worker ou o admin libera, sem depender de uma segunda leitura no banco.
 function ouvirCardsDoCliente(uid) {
+    // Mantido por compatibilidade: a biblioteca agora é atualizada pelo ouvinte de usuarios/<uid>
+    renderizarBibliotecaCliente(bibliotecaIdsAtuais);
+}
+
+function idsLiberadosDaConta(dados) {
+    const ids = {};
+    const lib = (dados && dados.jogos_liberados) || {};
+    Object.keys(lib).forEach(id => { if (lib[id]) ids[id] = true; });
+    return ids;
+}
+
+function renderizarBibliotecaCliente(liberados) {
+    bibliotecaIdsAtuais = liberados || {};
     if (!gridCardsCliente) return;
-    escutar(`usuarios/${uid}/jogos_liberados`, 'value', snapshotLiberados => {
-        gridCardsCliente.innerHTML = "";
-        const liberados = snapshotLiberados.val() || {};
-        const vaziaBib = document.getElementById('biblioteca-vazia');
-        if (vaziaBib) vaziaBib.style.display = Object.keys(liberados).length ? "none" : "block";
-        Object.keys(liberados).forEach(cardId => {
-            Promise.all([
-                database.ref(`cards_disponiveis/${cardId}`).once('value'),
-                database.ref(`cards_conteudo/${cardId}`).once('value').catch(() => null)
-            ]).then(([cardSnap, conteudoSnap]) => {
-                const base = cardSnap.val();
-                if (!base) return;
-                const card = Object.assign({}, base, (conteudoSnap && conteudoSnap.val()) || {});
-                const cardElement = document.createElement('div');
-                cardElement.className = 'game-card card-biblioteca';
-                cardElement.innerHTML = `<div class="card-capa"><img src="${escapar(card.capa_url)}" alt="${escapar(card.titulo)}" loading="lazy"><span class="card-selo-liberado">✔ Liberada</span></div><div class="card-corpo"><h4>${escapar(card.titulo)}</h4></div>`;
-                cardElement.addEventListener('contextmenu', (e) => { e.preventDefault(); return false; });
-                cardElement.addEventListener('click', () => abrirModalJogo(card, false));
-                gridCardsCliente.appendChild(cardElement);
-            });
+    const vaziaBib = document.getElementById('biblioteca-vazia');
+    const ids = Object.keys(bibliotecaIdsAtuais);
+    gridCardsCliente.innerHTML = "";
+    if (vaziaBib) vaziaBib.style.display = ids.length ? "none" : "block";
+    ids.forEach(cardId => {
+        const base = (cacheCardsVitrine || {})[cardId];
+        if (!base) return; // card ainda carregando ou removido pelo admin
+        const cardElement = document.createElement('div');
+        cardElement.className = 'game-card card-biblioteca';
+        cardElement.innerHTML = `<div class="card-capa"><img src="${escapar(base.capa_url)}" alt="${escapar(base.titulo)}" loading="lazy"><span class="card-selo-liberado">✔ Liberada</span></div><div class="card-corpo"><h4>${escapar(base.titulo)}</h4></div>`;
+        cardElement.addEventListener('contextmenu', (e) => { e.preventDefault(); return false; });
+        cardElement.addEventListener('click', async () => {
+            let conteudo = {};
+            try { conteudo = (await database.ref(`cards_conteudo/${cardId}`).once('value')).val() || {}; }
+            catch (e) { console.warn('Conteúdo protegido indisponível', e); }
+            abrirModalJogo(Object.assign({}, base, conteudo), false);
         });
+        gridCardsCliente.appendChild(cardElement);
     });
 }
 
@@ -3499,3 +3516,26 @@ if (btnExportarTemporada) btnExportarTemporada.addEventListener('click', exporta
         if (a && !a.hasAttribute('href')) abrir(a, e);
     });
 })();
+
+
+// ==========================================================================
+// TEMA: escuro (padrão) e claro (alternativo), salvo no navegador
+// ==========================================================================
+function aplicarTema(tema) {
+    const claro = tema === 'claro';
+    if (claro) document.documentElement.setAttribute('data-tema', 'claro');
+    else document.documentElement.removeAttribute('data-tema');
+    document.querySelectorAll('.btn-tema').forEach(b => {
+        b.textContent = claro ? '🌙' : '☀️';
+        b.title = claro ? 'Mudar para o tema escuro' : 'Mudar para o tema claro';
+    });
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', claro ? '#2b2f36' : '#15181c');
+}
+function alternarTema() {
+    const novo = document.documentElement.getAttribute('data-tema') === 'claro' ? 'escuro' : 'claro';
+    try { localStorage.setItem('ao_tema', novo); } catch (e) { /* ignore */ }
+    aplicarTema(novo);
+}
+window.alternarTema = alternarTema;
+aplicarTema(document.documentElement.getAttribute('data-tema') === 'claro' ? 'claro' : 'escuro');
