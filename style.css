@@ -1778,3 +1778,24 @@ body.logado .so-anonimo { display: none !important; }
 input, textarea, select { color: var(--texto); }
 ::placeholder { color: #8a939e; }
 .whatsapp-btn-float svg { fill: #ffffff; }
+
+/* ---------- Ajuste: menu horizontal visível e bem posicionado ---------- */
+#area-menu-dinamico.nav-dinamica-container {
+    position: relative;
+    z-index: 20;               /* acima da vitrine (z-index 3) */
+    margin: 20px 0 22px;
+    padding: 10px 14px;
+    border-radius: var(--raio, 10px);
+    box-shadow: var(--sombra, 0 4px 14px rgba(43, 47, 54, 0.08));
+}
+/* Quando o menu existe, a vitrine não sobe mais por cima dele */
+#area-menu-dinamico.nav-dinamica-container:not([style*="display: none"]) + .vitrine-secao { margin-top: 0; }
+#area-menu-dinamico .nav-dinamica-list { flex-wrap: nowrap; gap: 10px; margin: 0; padding: 0; }
+#area-menu-dinamico .submenu-dinamico { z-index: 50; }
+#area-menu-dinamico.modo-hamburguer .nav-dinamica-list { gap: 6px; margin-top: 8px; white-space: normal; }
+#area-menu-dinamico.modo-hamburguer:not(.aberto) .nav-dinamica-list { margin-top: 0; }
+#area-menu-dinamico.modo-hamburguer .nav-link-item { padding: 10px 12px; font-size: 0.85rem; }
+#area-menu-dinamico.modo-hamburguer .submenu-dinamico { box-shadow: none; margin-top: 4px; }
+@media (max-width: 700px) {
+    #area-menu-dinamico.nav-dinamica-container { margin: 14px 0 16px; padding: 8px 10px; }
+}

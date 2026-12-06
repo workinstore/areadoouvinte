@@ -109,6 +109,47 @@ function formatarCPFDigitado(valor) {
 }
 
 let pixListenerAtivo = null;
+
+// Assim que a cobrança vira "pago", coloca os cards na biblioteca do ouvinte na hora
+// e depois confirma com a leitura atual da conta (jogos_liberados gravado pelo Worker).
+function liberarCardsPagosNaTela(ids) {
+    const liberados = Object.assign({}, (dadosClienteAtual && dadosClienteAtual.jogos_liberados) || {});
+    ids.forEach(id => { liberados[id] = true; });
+    dadosClienteAtual.jogos_liberados = liberados;
+    if (typeof limparItensDoCarrinho === "function") limparItensDoCarrinho(ids);
+    if (typeof povoarVitrineDeVendasCliente === "function") povoarVitrineDeVendasCliente(liberados);
+    if (typeof renderizarBibliotecaCliente === "function") {
+        const atual = Object.assign({}, typeof bibliotecaIdsAtuais === "object" ? bibliotecaIdsAtuais : {});
+        ids.forEach(id => { atual[id] = true; });
+        renderizarBibliotecaCliente(atual);
+    }
+    // Releitura da conta para garantir que tudo está sincronizado com o banco
+    const uid = usuarioLogadoUid;
+    let tentativas = 0;
+    const sincronizar = () => {
+        if (!uid) return;
+        database.ref(`usuarios/${uid}/jogos_liberados`).once("value").then(snap => {
+            const doBanco = snap.val() || {};
+            const faltando = ids.filter(id => doBanco[id] !== true);
+            if (faltando.length && ++tentativas < 6) return setTimeout(sincronizar, 2000);
+            const mesclado = Object.assign({}, doBanco);
+            ids.forEach(id => { mesclado[id] = true; });
+            dadosClienteAtual.jogos_liberados = mesclado;
+            if (typeof povoarVitrineDeVendasCliente === "function") povoarVitrineDeVendasCliente(mesclado);
+            if (typeof renderizarBibliotecaCliente === "function") {
+                const ok = {}; Object.keys(mesclado).forEach(id => { if (mesclado[id]) ok[id] = true; });
+                renderizarBibliotecaCliente(ok);
+            }
+        }).catch(() => { if (++tentativas < 6) setTimeout(sincronizar, 2000); });
+    };
+    setTimeout(sincronizar, 800);
+    // Fecha o modal e leva o ouvinte até "Minhas atualizações"
+    setTimeout(() => {
+        fecharModalPixAutomatico();
+        const bib = document.getElementById("secao-biblioteca");
+        if (bib) bib.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 2500);
+}
 let pixCardAtual = null;
 
 // cardIds pode ser um id único (compatibilidade) ou a lista de itens do carrinho
@@ -194,8 +235,7 @@ async function gerarPixParaCompra(e) {
             atualizarStatusPixNaTela(st);
             if (st === "pago") {
                 pixListenerAtivo.off(); pixListenerAtivo = null;
-                if (typeof limparItensDoCarrinho === "function") limparItensDoCarrinho(ids);
-                setTimeout(() => { if (typeof povoarVitrineDeVendasCliente === "function") povoarVitrineDeVendasCliente((dadosClienteAtual.jogos_liberados) || {}); }, 1500);
+                liberarCardsPagosNaTela(ids);
             }
         });
     } catch (err) {

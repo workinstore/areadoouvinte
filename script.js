@@ -418,8 +418,9 @@ auth.onAuthStateChanged(user => {
                     caixaAnalise.style.display = "none";
                 }
 
-                povoarVitrineDeVendasCliente(dados.jogos_liberados || {});
-                renderizarBibliotecaCliente(idsLiberadosDaConta(dados));
+                const idsConta = idsLiberadosDaConta(dados);
+                povoarVitrineDeVendasCliente(idsConta);
+                renderizarBibliotecaCliente(idsConta);
                 irParaTela(viewCliente);
                 if (!ouvintesClienteIniciados) {
                     ouvintesClienteIniciados = true;
@@ -886,6 +887,14 @@ function idsLiberadosDaConta(dados) {
     const ids = {};
     const lib = (dados && dados.jogos_liberados) || {};
     Object.keys(lib).forEach(id => { if (lib[id]) ids[id] = true; });
+    // Cobranças Pix já pagas também contam (o card aparece mesmo se jogos_liberados atrasar)
+    const cobr = (dados && dados.pix_cobrancas) || {};
+    Object.keys(cobr).forEach(tx => {
+        const c = cobr[tx] || {};
+        if (c.status !== "pago") return;
+        Object.keys(c.itens || {}).forEach(id => { ids[id] = true; });
+        if (c.card_id) ids[c.card_id] = true;
+    });
     return ids;
 }
 
