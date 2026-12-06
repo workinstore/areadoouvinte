@@ -17,7 +17,10 @@ const CONFIG_OUVINTE = Object.freeze({
 
     // Dados públicos opcionais do pagamento MANUAL. Pix automático usa somente o Worker.
     pix: {
-        chave: "", nomeRecebedor: "", cidade: "", identificador: "OUVINTE",
-        validadeMinutos: 30
+           chave: "60393806324", 
+           nomeRecebedor: "Jose Diego", 
+           cidade: "Juazeiro", 
+           identificador: "OUVINTE",
+           validadeMinutos: 30
     }
 });
