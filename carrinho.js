@@ -29,6 +29,8 @@ function iniciarVitrinePublica() {
     }
     refCatalogoPublico = database.ref('catalogo_publico');
     refCatalogoPublico.on('value', snap => {
+        const aviso = document.getElementById('aviso-configuracao');
+        if (aviso) aviso.hidden = true;
         catalogoOuvinte = snap.val() || {};
         renderizarVitrineOuvinte(); atualizarCarrinhoOuvinte();
     }, () => {
@@ -96,7 +98,7 @@ async function chamarWorker(caminho, dados) {
     const resposta = await fetch(CONFIG_OUVINTE.workerUrl.replace(/\/$/, '') + caminho, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, body: JSON.stringify(dados)
     });
-    const resultado = await resposta.json();
+    const resultado = await resposta.json().catch(() => ({}));
     if (!resposta.ok) throw new Error(resultado.mensagem || 'Não foi possível concluir. Confira a configuração do Worker.');
     return resultado;
 }
@@ -149,5 +151,23 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 async function sincronizarCatalogoOuvinte() {
-    return chamarWorker("/catalogo/sincronizar", {});
+    if (!database || !auth || !auth.currentUser) {
+        throw new Error('Entre com a conta de administração para atualizar a vitrine.');
+    }
+    try {
+        const snap = await database.ref('cards_disponiveis').once('value');
+        const cards = snap.val() || {};
+        const publico = {};
+        for (const [id, card] of Object.entries(cards)) {
+            if (card && typeof card === 'object') publico[id] = CompraCore.cardPublico(card);
+        }
+        await database.ref('catalogo_publico').set(Object.keys(publico).length ? publico : null);
+        return { ok: true, total: Object.keys(publico).length, origem: 'firebase' };
+    } catch (erroFirebase) {
+        try {
+            return await chamarWorker("/catalogo/sincronizar", {});
+        } catch (erroWorker) {
+            throw new Error(erroFirebase && erroFirebase.message ? 'Não foi possível atualizar a vitrine no Firebase: ' + erroFirebase.message : erroWorker.message);
+        }
+    }
 }

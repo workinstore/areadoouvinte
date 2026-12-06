@@ -46,5 +46,14 @@
         if (recebedores.some(r => r.chave.toLowerCase() !== recebedor.chave.toLowerCase())) throw new Error("Os itens usam chaves Pix diferentes. Finalize separadamente ou configure uma chave geral.");
         return { itens, valor: itens.reduce((n, i) => n + Math.round(i.valor * 100), 0) / 100, recebedor, automatico: !!recebedor.nome && recebedores.every(r => !!r.nome) };
     }
-    root.CompraCore = Object.freeze({ centavos, valorItem, idsBloqueados, montarCompra });
+    const CAMPOS_PUBLICOS_CARD = ["titulo", "capa_url", "descricao", "preco", "pix", "pix_valor", "pix_chave_qr", "pix_nome_recebedor", "pix_cidade", "pix_identificador", "pix_qr_base64", "pix_copia_cola"];
+    function cardPublico(card) {
+        const out = {};
+        if (!card || typeof card !== "object") return out;
+        for (const campo of CAMPOS_PUBLICOS_CARD) {
+            if (card[campo] !== undefined) out[campo] = card[campo];
+        }
+        return out;
+    }
+    root.CompraCore = Object.freeze({ centavos, valorItem, idsBloqueados, montarCompra, cardPublico });
 })(globalThis);
