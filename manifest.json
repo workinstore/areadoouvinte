@@ -1,0 +1,17 @@
+{
+  "name": "Área do Ouvinte",
+  "short_name": "Área do Ouvinte",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f6f9",
+  "theme_color": "#2b2f36",
+  "icons": [
+    {
+      "src": "ao.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
