@@ -583,7 +583,7 @@
 
     <!-- MODAL DETALHES DO ATUALIZAÇÃO -->
     <div id="modal-details-container-gamer">
-        <div id="modal-detalhes-jogo" class="modal-jogos">
+        <div id="modal-detalhes-jogo" class="modal-jogos" role="dialog" aria-modal="true" aria-labelledby="modal-jogo-titulo">
             <div class="modal-content" style="background:#ffffff; border:1px solid #d6dde5; border-radius:8px; width:95%; max-width:750px; overflow:hidden; padding:0;">
                 <div style="display:flex; flex-direction:row; flex-wrap:wrap; width:100%;">
 
@@ -596,15 +596,16 @@
                         <div style="margin-top:10px;">
                             <h3 id="modal-jogo-titulo" style="font-size:1.5rem; color: #2b2f36; font-weight:bold; margin-bottom:15px; border-bottom:1px solid #d6dde5; padding-bottom:10px;">Título</h3>
                             <p id="modal-jogo-descricao" style="color:#5d6672; font-size:0.9rem; line-height:1.6; margin-bottom:20px; max-height:140px; overflow-y:auto; padding-right:5px; text-align:justify;">Descrição</p>
+                            <p id="status-conteudo-card" class="status-conteudo-card" role="status" aria-live="polite" style="display:none;"></p>
                         </div>
 
                         <div>
                             <div id="container-senha-protegida-modal" style="margin-bottom:20px; background:#f7f9fb; border:1px solid #d6dde5; padding:15px; border-radius:6px; text-align:center; min-width: 0;">
-                                <button type="button" id="btn-revelar-senha-modal" class="btn-download-dinamico" style="margin:0; width:100%; font-size:0.85rem; border-color:#00a3c4; color:#00a3c4; border-radius:4px;">🔑 Exibir Senha da Atualização</button>
-                                <div id="area-texto-senha-secreta" style="display: none; margin-top:5px; background:#f3f6f9; padding:10px; border-radius:4px; border:1px solid #d6dde5; min-width: 0; word-break: break-all;">
+                                <button type="button" id="btn-revelar-senha-modal" class="btn-download-dinamico" aria-expanded="false" aria-controls="area-texto-senha-secreta" style="margin:0; width:100%; font-size:0.85rem; border-color:#00a3c4; color:#00a3c4; border-radius:4px;">🔑 Exibir Senha da Atualização</button>
+                                <div id="area-texto-senha-secreta" aria-live="polite" style="display: none; margin-top:5px; background:#f3f6f9; padding:10px; border-radius:4px; border:1px solid #d6dde5; min-width: 0; word-break: break-all;">
                                     <span style="font-size:0.75rem; color:#5d6672; display:block; text-transform:uppercase; margin-bottom:4px; letter-spacing:0.5px;">Senha de Extração:</span>
-                                    <strong id="texto-senha-secreta-real" style="color:#00a3c4; font-size:1.25rem; letter-spacing:1px; display:block; margin-bottom:8px; font-family:monospace; word-break: break-all;">---</strong>
-                                    <button type="button" id="btn-copiar-senha-modal" class="btn-gamer" style="height:32px; padding:0 15px; font-size:0.8rem; width:auto; display:inline-flex; align-items:center; justify-content:center; border-radius:4px; text-transform:none; letter-spacing:0.5px;">📋 Copiar Chave</button>
+                                    <strong id="texto-senha-secreta-real" tabindex="0" style="color:#00a3c4; font-size:1.25rem; letter-spacing:1px; display:block; margin-bottom:8px; font-family:monospace; word-break: break-all;">---</strong>
+                                    <button type="button" id="btn-copiar-senha-modal" class="btn-gamer" style="height:32px; padding:0 15px; font-size:0.8rem; width:auto; display:inline-flex; align-items:center; justify-content:center; border-radius:4px; text-transform:none; letter-spacing:0.5px;">📋 Copiar senha</button>
                                 </div>
                             </div>
 

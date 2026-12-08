@@ -748,50 +748,101 @@ function abrirCheckoutCarrinho(idsEscolhidos) {
     if (modalFormEnvio) modalFormEnvio.classList.add('active');
 }
 
-function fecharModalJogo() {
-    if (modalDetailsContainerGamer) modalDetailsContainerGamer.classList.remove('active');
-}
+let aberturaCardAtual = 0;
 
-// ==========================================================================
-// CÓPIA BLINDADA
-// ==========================================================================
-function ejecutarCopiaGamerBlindada(textoParaCopiar, elementoBotao) {
-    const textoOriginal = elementoBotao.innerHTML;
-    if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(textoParaCopiar).then(() => {
-            elementoBotao.innerHTML = "✅ Copiado";
-            setTimeout(() => { elementoBotao.innerHTML = textoOriginal; }, 2000);
-        }).catch(() => executarMetodoCopiaAntigo(textoParaCopiar, elementoBotao, textoOriginal));
-    } else {
-        executarMetodoCopiaAntigo(textoParaCopiar, elementoBotao, textoOriginal);
+function fecharModalJogo() {
+    // Invalida uma leitura que ainda esteja em andamento para não reabrir o card depois.
+    aberturaCardAtual++;
+    if (modalDetailsContainerGamer) {
+        modalDetailsContainerGamer.classList.remove('active');
+        delete modalDetailsContainerGamer.dataset.cardId;
     }
 }
 
-function executarMetodoCopiaAntigo(texto, botao, textoOrig) {
-    const textarea = document.createElement("textarea");
-    textarea.value = texto;
-    textarea.style.position = "fixed";
-    textarea.style.opacity = "0";
-    document.body.appendChild(textarea);
-    textarea.select();
+// ==========================================================================
+// CÓPIA COM CONFIRMAÇÃO REAL E FALLBACK PARA HTTP/NAVEGADORES ANTIGOS
+// ==========================================================================
+async function ejecutarCopiaGamerBlindada(textoParaCopiar, elementoBotao) {
+    if (!elementoBotao) return false;
+    const texto = String(textoParaCopiar == null ? "" : textoParaCopiar);
+    if (!texto) {
+        mostrarAvisoHub("⚠️ Não há texto disponível para copiar.", "aviso");
+        return false;
+    }
+
+    const textoOriginal = elementoBotao.dataset.textoOriginal || elementoBotao.innerHTML;
+    elementoBotao.dataset.textoOriginal = textoOriginal;
+    clearTimeout(elementoBotao._timerCopia);
+    elementoBotao.disabled = true;
+
     try {
-        document.execCommand("copy");
-        botao.innerHTML = "✅ Copiado";
-    } catch (err) { console.error("Falha ao copiar texto", err); }
-    document.body.removeChild(textarea);
-    setTimeout(() => { botao.innerHTML = textoOrig; }, 2000);
+        let copiado = false;
+        if (navigator.clipboard && window.isSecureContext) {
+            try {
+                await navigator.clipboard.writeText(texto);
+                copiado = true;
+            } catch (e) {
+                // Alguns navegadores bloqueiam a Clipboard API; tenta o método compatível.
+            }
+        }
+        if (!copiado) copiado = executarMetodoCopiaAntigo(texto);
+        if (!copiado) throw new Error("O navegador não confirmou a cópia.");
+
+        elementoBotao.innerHTML = "✅ Copiado";
+        return true;
+    } catch (erro) {
+        console.error("Falha ao copiar texto", erro);
+        elementoBotao.innerHTML = "❌ Copie manualmente";
+        mostrarAvisoHub("❌ Não foi possível copiar automaticamente. Selecione o texto e copie manualmente.", "erro");
+        return false;
+    } finally {
+        elementoBotao.disabled = false;
+        elementoBotao._timerCopia = setTimeout(() => {
+            if (elementoBotao.isConnected) elementoBotao.innerHTML = textoOriginal;
+        }, 2500);
+    }
+}
+
+function executarMetodoCopiaAntigo(texto) {
+    const textarea = document.createElement("textarea");
+    const elementoAtivo = document.activeElement;
+    textarea.value = texto;
+    textarea.setAttribute("readonly", "");
+    textarea.setAttribute("aria-hidden", "true");
+    textarea.style.position = "fixed";
+    textarea.style.top = "0";
+    textarea.style.left = "-9999px";
+    textarea.style.fontSize = "16px";
+    document.body.appendChild(textarea);
+    textarea.focus({ preventScroll: true });
+    textarea.select();
+    textarea.setSelectionRange(0, textarea.value.length);
+
+    let copiado = false;
+    try {
+        copiado = document.execCommand("copy") === true;
+    } catch (err) {
+        console.warn("Método de cópia compatível indisponível", err);
+    }
+    textarea.remove();
+    if (elementoAtivo && typeof elementoAtivo.focus === "function") {
+        elementoAtivo.focus({ preventScroll: true });
+    }
+    return copiado;
 }
 
 // ==========================================================================
 // MODAL DE ATUALIZAÇÃO / CHECKOUT COM COPIA E COLA + QR CODE
 // ==========================================================================
-function abrirModalJogo(card, modoLojaVenda = false, cardId = "") {
+function abrirModalJogo(card, modoLojaVenda = false, cardId = "", carregandoConteudo = false) {
     const imgCapa = document.getElementById('modal-jogo-capa');
     if (!imgCapa) return;
     imgCapa.src = card.capa_url || "";
+    imgCapa.onerror = () => { imgCapa.removeAttribute("src"); };
     document.getElementById('modal-jogo-titulo').innerText = card.titulo || "";
     document.getElementById('modal-jogo-descricao').innerText = card.descricao || "";
-    imgCapa.addEventListener('dragstart', (e) => e.preventDefault());
+    imgCapa.ondragstart = (e) => e.preventDefault();
+    if (modalDetailsContainerGamer) modalDetailsContainerGamer.dataset.cardId = cardId;
 
     const containerSenha = document.getElementById('container-senha-protegida-modal');
     const btnRevelarSenha = document.getElementById('btn-revelar-senha-modal');
@@ -799,15 +850,37 @@ function abrirModalJogo(card, modoLojaVenda = false, cardId = "") {
     const textoSenhaReal = document.getElementById('texto-senha-secreta-real');
     const btnCopiarSenha = document.getElementById('btn-copiar-senha-modal');
     const containerDownloads = document.getElementById('modal-jogo-botoes');
+    const statusConteudo = document.getElementById('status-conteudo-card');
     const btnAdquirirLoja = document.getElementById('btn-adquirir-patch-vitrine');
     const blocoPixPreview = document.getElementById('bloco-pix-dinamico-preview');
     const txtPixPreviewReal = document.getElementById('texto-pix-dinamico-preview-real');
     const btnCopiarPixPreview = document.getElementById('btn-copiar-pix-preview-dinamico');
 
-    if (btnRevelarSenha) btnRevelarSenha.style.display = "block";
+    if (btnRevelarSenha) {
+        btnRevelarSenha.style.display = "block";
+        btnRevelarSenha.innerText = "🔑 Exibir Senha da Atualização";
+        btnRevelarSenha.setAttribute("aria-expanded", "false");
+        btnRevelarSenha.onclick = null;
+    }
     if (areaTextoSenha) areaTextoSenha.style.display = "none";
     if (containerSenha) containerSenha.style.display = "none";
-    if (containerDownloads) containerDownloads.style.display = "none";
+    if (textoSenhaReal) textoSenhaReal.innerText = "---";
+    if (btnCopiarSenha) {
+        clearTimeout(btnCopiarSenha._timerCopia);
+        btnCopiarSenha.innerHTML = "📋 Copiar senha";
+        btnCopiarSenha.disabled = false;
+        btnCopiarSenha.onclick = null;
+        delete btnCopiarSenha.dataset.textoOriginal;
+    }
+    if (containerDownloads) {
+        containerDownloads.style.display = "none";
+        containerDownloads.innerHTML = "";
+    }
+    if (statusConteudo) {
+        statusConteudo.style.display = "none";
+        statusConteudo.classList.remove("erro");
+        statusConteudo.innerText = "";
+    }
     if (btnAdquirirLoja) btnAdquirirLoja.style.display = "none";
     const btnComprarAgoraModal = document.getElementById('btn-comprar-agora-vitrine');
     if (btnComprarAgoraModal) btnComprarAgoraModal.style.display = "none";
@@ -830,34 +903,63 @@ function abrirModalJogo(card, modoLojaVenda = false, cardId = "") {
         }
     } else {
         if (containerDownloads) containerDownloads.style.display = "flex";
+        if (carregandoConteudo && statusConteudo) {
+            statusConteudo.style.display = "block";
+            statusConteudo.innerText = "⏳ Carregando seus links de download e a senha...";
+        }
+
         const senhaPatch = card.senha_patch == null ? "" : String(card.senha_patch).trim();
-        if (senhaPatch !== "") {
+        if (!carregandoConteudo && senhaPatch !== "") {
             if (textoSenhaReal) textoSenhaReal.innerText = senhaPatch;
             if (containerSenha) containerSenha.style.display = "block";
             if (btnRevelarSenha && areaTextoSenha) {
-                btnRevelarSenha.onclick = () => { btnRevelarSenha.style.display = "none"; areaTextoSenha.style.display = "block"; };
+                btnRevelarSenha.onclick = () => {
+                    const exibir = areaTextoSenha.style.display === "none";
+                    areaTextoSenha.style.display = exibir ? "block" : "none";
+                    btnRevelarSenha.innerText = exibir ? "🙈 Ocultar Senha da Atualização" : "🔑 Exibir Senha da Atualização";
+                    btnRevelarSenha.setAttribute("aria-expanded", String(exibir));
+                };
             }
-            if (btnCopiarSenha && textoSenhaReal) {
-                btnCopiarSenha.onclick = () => ejecutarCopiaGamerBlindada(textoSenhaReal.innerText, btnCopiarSenha);
+            if (btnCopiarSenha) {
+                btnCopiarSenha.onclick = () => ejecutarCopiaGamerBlindada(senhaPatch, btnCopiarSenha);
             }
         }
-        if (containerDownloads) {
-            containerDownloads.innerHTML = "";
+
+        if (!carregandoConteudo && containerDownloads) {
             const listaBotoes = Array.isArray(card.botoes) ? card.botoes : Object.values(card.botoes || {});
-            if (!listaBotoes.some(b => b && b.url) && !senhaPatch) {
-                containerDownloads.innerHTML = `<p class="vazio-lista">⏳ O conteúdo desta atualização está sendo liberado. Feche e abra o card novamente em alguns segundos.</p>`;
-            }
-            if (listaBotoes.length) {
-                listaBotoes.filter(b => b && b.url).forEach(btn => {
-                    const buttonElement = document.createElement('button');
-                    buttonElement.className = 'btn-download-dinamico';
-                    buttonElement.innerText = btn.texto || "⬇️ Download";
-                    buttonElement.style.width = "100%";
-                    buttonElement.style.cursor = "pointer";
-                    buttonElement.addEventListener('dragstart', (e) => e.preventDefault());
-                    buttonElement.addEventListener('click', () => { window.open(btn.url, '_blank'); });
-                    containerDownloads.appendChild(buttonElement);
+            let downloadsValidos = 0;
+            listaBotoes.filter(btn => btn && btn.url).forEach(btn => {
+                let url;
+                try {
+                    url = new URL(String(btn.url).trim(), window.location.href);
+                    if (url.protocol !== "https:" && url.protocol !== "http:") return;
+                } catch (e) {
+                    console.warn("URL de download inválida", btn.url);
+                    return;
+                }
+
+                const linkElement = document.createElement('a');
+                linkElement.className = 'btn-download-dinamico';
+                linkElement.innerText = btn.texto || "⬇️ Download";
+                linkElement.href = url.href;
+                linkElement.target = "_blank";
+                linkElement.rel = "noopener noreferrer";
+                linkElement.style.width = "100%";
+                linkElement.addEventListener('dragstart', (e) => e.preventDefault());
+                linkElement.addEventListener('click', (e) => {
+                    if (cardId && bibliotecaIdsAtuais[cardId] !== true) {
+                        e.preventDefault();
+                        fecharModalJogo();
+                        alert("⚠️ Esta atualização não está mais liberada na sua conta.");
+                    }
                 });
+                containerDownloads.appendChild(linkElement);
+                downloadsValidos++;
+            });
+
+            if (!downloadsValidos && !senhaPatch && statusConteudo) {
+                statusConteudo.style.display = "block";
+                statusConteudo.innerText = "⏳ O conteúdo desta atualização ainda não foi cadastrado. Avise a administração ou tente novamente mais tarde.";
             }
         }
     }
@@ -978,14 +1080,22 @@ function idsLiberadosDaConta(dados) {
 }
 
 async function lerConteudoProtegido(cardId) {
-    for (let i = 0; i < 4; i++) {
-        try { return (await database.ref(`cards_conteudo/${cardId}`).once('value')).val() || {}; }
-        catch (e) {
-            console.warn('Conteúdo protegido ainda indisponível', e && e.message);
-            await new Promise(r => setTimeout(r, 1000));
+    let ultimoErro = null;
+    for (let tentativa = 0; tentativa < 3; tentativa++) {
+        try {
+            const snapshot = await database.ref(`cards_conteudo/${cardId}`).once('value');
+            // Um nó inexistente retorna objeto vazio; uma falha de permissão é repassada
+            // para a tela em vez de ser confundida com "conteúdo em liberação".
+            return snapshot.exists() ? (snapshot.val() || {}) : {};
+        } catch (e) {
+            ultimoErro = e;
+            const codigo = String((e && (e.code || e.message)) || "").toLowerCase();
+            if (codigo.includes("permission_denied") || codigo.includes("permission denied")) throw e;
+            console.warn('Falha temporária ao ler o conteúdo protegido', e && e.message);
+            if (tentativa < 2) await new Promise(r => setTimeout(r, 700));
         }
     }
-    return null;
+    throw ultimoErro || new Error("Não foi possível carregar o conteúdo protegido.");
 }
 
 function renderizarBibliotecaCliente(liberados) {
@@ -1004,20 +1114,44 @@ function renderizarBibliotecaCliente(liberados) {
         cardElement.addEventListener('contextmenu', (e) => { e.preventDefault(); return false; });
         cardElement.addEventListener('click', async () => {
             if (cardElement.dataset.abrindo === "1") return;
+            if (bibliotecaIdsAtuais[cardId] !== true) {
+                alert("⚠️ Esta atualização não está mais liberada na sua conta.");
+                return;
+            }
+
             cardElement.dataset.abrindo = "1";
+            const idAbertura = ++aberturaCardAtual;
+            // O modal fica em carregamento até a leitura protegida terminar.
+            abrirModalJogo(Object.assign({}, base), false, cardId, true);
+
             try {
-                // Abre na hora com os dados públicos; senha e downloads entram assim que carregarem
-                abrirModalJogo(Object.assign({}, base, { botoes: [], senha_patch: "" }), false);
                 const conteudo = await lerConteudoProtegido(cardId);
-                if (!modalDetailsContainerGamer || !modalDetailsContainerGamer.classList.contains('active')) return;
-                if (!conteudo) {
-                    alert("⏳ Sua compra foi confirmada e o conteúdo está sendo liberado. Tente abrir o card de novo em alguns segundos.");
+                const aindaEstaAberto = idAbertura === aberturaCardAtual &&
+                    modalDetailsContainerGamer &&
+                    modalDetailsContainerGamer.classList.contains('active') &&
+                    modalDetailsContainerGamer.dataset.cardId === cardId;
+                if (!aindaEstaAberto) return;
+
+                if (bibliotecaIdsAtuais[cardId] !== true) {
+                    fecharModalJogo();
+                    alert("⚠️ Esta atualização não está mais liberada na sua conta.");
                     return;
                 }
-                abrirModalJogo(Object.assign({}, base, conteudo), false);
+
+                abrirModalJogo(Object.assign({}, base, conteudo), false, cardId, false);
             } catch (e) {
+                if (idAbertura !== aberturaCardAtual) return;
                 console.error('Falha ao abrir card da biblioteca', e);
-                alert("❌ Não foi possível abrir esta atualização. Tente novamente.");
+                const codigo = String((e && (e.code || e.message)) || "").toLowerCase();
+                const semPermissao = codigo.includes("permission_denied") || codigo.includes("permission denied");
+                const statusConteudo = document.getElementById('status-conteudo-card');
+                if (statusConteudo) {
+                    statusConteudo.style.display = "block";
+                    statusConteudo.classList.add("erro");
+                    statusConteudo.innerText = semPermissao
+                        ? "🔒 O acesso ao conteúdo não foi reconhecido. Saia, entre novamente e confirme se o card continua liberado na sua conta."
+                        : "❌ Não foi possível carregar os downloads e a senha. Verifique sua conexão e abra o card novamente.";
+                }
             } finally {
                 cardElement.dataset.abrindo = "";
             }
@@ -1461,20 +1595,22 @@ if (formCriarCard) {
         };
 
         try {
+            // Gravação atômica: nunca deixa o card público sem seus downloads/senha.
+            const idCard = idEdicao || database.ref('cards_disponiveis').push().key;
+            if (!idCard) throw new Error("Não foi possível gerar o identificador do card.");
+            const lote = {};
+            lote[`cards_disponiveis/${idCard}`] = dadosCard;
+            lote[`cards_conteudo/${idCard}`] = conteudoProtegido;
+            await database.ref().update(lote);
+
             if (idEdicao) {
-                await database.ref(`cards_disponiveis/${idEdicao}`).set(dadosCard);
-                await database.ref(`cards_conteudo/${idEdicao}`).set(conteudoProtegido);
                 await registrarEventoTemporada('card_editado', { titulo: dadosCard.titulo, valor: dadosCard.preco });
                 alert("🔄 Card atualizado!");
-                cancelarEdicaoCard();
             } else {
-                const novaRef = database.ref('cards_disponiveis').push();
-                await novaRef.set(dadosCard);
-                await database.ref(`cards_conteudo/${novaRef.key}`).set(conteudoProtegido);
                 await registrarEventoTemporada('card_criado', { titulo: dadosCard.titulo, valor: dadosCard.preco });
                 alert("🎯 Novo Card criado!");
-                cancelarEdicaoCard();
             }
+            cancelarEdicaoCard();
         } catch (error) { alert("Erro: " + error.message); }
     });
 }
@@ -1603,13 +1739,12 @@ function carregarCardParaEdicao(id) {
             document.getElementById(`btn-txt-${i}`).value = "";
             document.getElementById(`btn-url-${i}`).value = "";
         }
-        if (card.botoes) {
-            card.botoes.forEach((btn, index) => {
-                if (index > 3) return;
-                document.getElementById(`btn-txt-${index + 1}`).value = btn.texto;
-                document.getElementById(`btn-url-${index + 1}`).value = btn.url;
-            });
-        }
+        const botoesEdicao = Array.isArray(card.botoes) ? card.botoes : Object.values(card.botoes || {});
+        botoesEdicao.forEach((btn, index) => {
+            if (index > 3 || !btn) return;
+            document.getElementById(`btn-txt-${index + 1}`).value = btn.texto || "";
+            document.getElementById(`btn-url-${index + 1}`).value = btn.url || "";
+        });
         document.getElementById('titulo-form-card').innerText = "✏️ Editando Card";
         document.getElementById('btn-cancelar-edicao').style.display = "block";
         document.getElementById('btn-salvar-card').innerText = "ATUALIZAR CARD";
